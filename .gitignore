@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.secrets/
+.local-state/
+.ripple-testnet/
+*.seed
+*.secret
+target/
+contract/target/
+contract/wasm32-unknown-unknown/
+*.wasm
+.DS_Store

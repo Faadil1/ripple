@@ -1,0 +1,30 @@
+{
+  "name": "ripple-mechanism",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --import tsx --test src/**/*.test.ts",
+    "check": "npm run test && npm run build",
+    "testnet:setup": "node --import tsx tools/testnet.ts setup",
+    "testnet:refund-demo": "node --import tsx tools/testnet.ts refund-demo",
+    "testnet:refund-id": "node --import tsx tools/testnet.ts refund-id",
+    "judge": "npm run build && node --import tsx tools/testnet.ts serve"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.0",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  },
+  "engines": {
+    "node": ">=24.0.0",
+    "npm": ">=11.0.0"
+  },
+  "packageManager": "npm@11.21.3"
+}
