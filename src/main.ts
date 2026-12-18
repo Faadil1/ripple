@@ -133,7 +133,7 @@ function render() {
 
       <section class="execution" id="execution">
         <div class="execution-copy"><span class="eyebrow">4 · SETTLE THE EXACT COALITION</span><h2>Turn a discovered path into one atomic transaction.</h2>
-        <p>The contract re-checks every condition itself. It settles only if every owner in the coalition has signed that exact list of commitment IDs, so nobody can settle a coalition a participant did not choose.</p>
+        <p>The contract re-checks every condition itself. It settles only if every owner in the coalition has signed that exact list of commitment IDs together with every member's registered condition, so nobody can settle a coalition, or a coalition under conditions, that a participant did not choose.</p>
         ${executionState(live, selected, letter)}</div>
         <div class="execution-steps">${executionSteps(live, selected)}</div>
       </section>
@@ -169,7 +169,7 @@ function executionSteps(live: boolean, selected: CoalitionProposal | null): stri
   return `
     <div><b>01</b><span>Prepare</span><small>Server rebuilds the scenario with fresh synthetic testnet identities and re-runs discovery</small></div>
     <div><b>02</b><span>Register and escrow</span><small>Group, A, B, C, then the selected additions, each signed by its owner</small></div>
-    <div><b>03</b><span>Settle</span><small>Every owner signs the coalition digest; one Soroban invocation</small></div>
+    <div><b>03</b><span>Settle</span><small>Every owner signs the digest of these IDs and their conditions; one Soroban invocation</small></div>
     <button class="secondary-button" id="prepare" type="button" ${live && selected && !state.busy ? "" : "disabled"}>Prepare selected path on Testnet</button>
     <button class="secondary-button" id="execute" type="button" ${live && state.prepared && !state.busy && !state.evidence ? "" : "disabled"}>Execute on Stellar Testnet <span>↗</span></button>
     <button class="link-button" id="check" type="button">Check testnet service</button>
