@@ -156,8 +156,9 @@ function executionState(live: boolean, selected: CoalitionProposal | null, lette
   }
   if (state.prepared) {
     const p = state.prepared;
-    return `<div class="execution-state ready"><span class="state-icon">✓</span><div><strong>Prepared on testnet terms: path ${h(p.selected.letters.split("").join(" + "))}</strong><span>Fresh group ${h(p.groupId.slice(0, 10))}…, expiry ${h(p.expiresAt)} (ledger time). These are the exact IDs that will be registered and settled.</span>
-      <ul class="idlist">${p.selected.members.map((m) => `<li><b>${h(m.letter)}</b> ${h(m.id)} · ${h(m.amountStroops)} stroops · ${h(m.status)}</li>`).join("")}</ul></div></div>`;
+    return `<div class="execution-state ready"><span class="state-icon">✓</span><div><strong>Prepared on testnet terms: path ${h(p.selected.letters.split("").join(" + "))}</strong><span>Fresh group ${h(p.groupId.slice(0, 10))}…, expiry ${h(p.expiresAt)} (ledger time). Every owner will sign exactly these payments under exactly these conditions. If any registered condition differs, the service refuses to sign and the contract refuses to settle.</span>
+      <p class="digest-line"><b>Consent digest</b> <span class="mono">${h(p.selected.digest)}</span> <small>${h(p.selected.digestVersion)}: contract, group, and each commitment ID bound to its full condition</small></p>
+      <ul class="idlist terms">${p.selected.members.map((m) => `<li><b>${h(m.letter)}</b> ${h(m.id)} · ${h(m.amountStroops)} stroops · ${h(m.status)}<br><small>requires ${h(m.condition)}</small><ol class="condition-terms">${m.conditionTerms.map((t) => `<li>${h(t)}</li>`).join("")}</ol></li>`).join("")}</ul></div></div>`;
   }
   return `<div class="execution-state"><span class="state-icon">⏳</span><div><strong>Stellar Testnet service connected</strong><span>Contract ${h(state.service!.contractId)}. ${selected ? `Selected path adds ${h(lettersOf(selected.additions, letter).split("").join(" + "))}.` : "Select a path to continue."}</span></div></div>`;
 }
@@ -182,6 +183,7 @@ function evidenceView(e: ExecutionEvidence): string {
     <h2>Settled in ledger ${h(e.ledger)}</h2>
     <p><b>Settlement transaction</b> <a href="${h(e.settlementUrl)}" target="_blank" rel="noreferrer">${h(e.settlementHash)} ↗</a></p>
     <p><b>Contract</b> <span class="mono">${h(e.contractId)}</span> · <b>Digest</b> <span class="mono">${h(e.digest)}</span></p>
+    <p class="digest-line"><small>Checked before signing: prepared, rebuilt from the registered conditions, the contract's own view and every authorisation request all equal this digest.</small></p>
     <table><thead><tr><th>Commitment</th><th>From</th><th>To</th><th>Stroops</th></tr></thead><tbody>${rows}</tbody></table>
     <details><summary>Balances before and after settlement</summary><table><thead><tr><th>Account</th><th>Before</th><th>After</th></tr></thead><tbody>${bal}</tbody></table></details>
     <details><summary>Commitment states, events and resources</summary><pre>${h(JSON.stringify({ states: e.statesAfter, events: e.events, resources: e.resources, registrations: e.registrationHashes }, null, 2))}</pre></details>

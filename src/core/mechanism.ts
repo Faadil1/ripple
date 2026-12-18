@@ -443,6 +443,23 @@ export function describeCondition(nodes: Condition, label: (id: string) => strin
   });
   return text[nodes.length - 1];
 }
+/**
+ * The complete registered condition, node by node, with full IDs and amounts: what an
+ * owner's signature on the settlement digest commits to. The last node is the root.
+ */
+export function conditionTerms(nodes: Condition, label: (id: string) => string | undefined = () => undefined): string[] {
+  return nodes.map((n, i) => {
+    const root = i === nodes.length - 1 ? " (root)" : "";
+    switch (n.kind) {
+      case "always": return `#${i} always${root}`;
+      case "requires": { const l = label(n.id); return `#${i} requires commitment ${n.id}${l ? ` (${l})` : ""}${root}`; }
+      case "funding": return `#${i} ${n.recipient} receives at least ${n.minAmount} of ${n.asset}, ${n.measure}${root}`;
+      case "all": return `#${i} all of ${n.children.map((c) => `#${c}`).join(", ")}${root}`;
+      case "any": return `#${i} any of ${n.children.map((c) => `#${c}`).join(", ")}${root}`;
+    }
+  });
+}
+
 function wrap(n: Node, s: string) { return n.kind === "all" || n.kind === "any" ? `(${s})` : s; }
 
 export function poolOf(items: Commitment[]): Map<string, Commitment> {

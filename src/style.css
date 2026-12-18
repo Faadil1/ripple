@@ -155,3 +155,7 @@ footer { border-top: 1px solid #263943; padding: 22px 32px 28px; display: flex; 
 .why-blocked li.met { color: #b7eacb; }
 .why-blocked li.unmet { color: #ead99b; }
 .why-blocked li.summary { list-style: none; margin-left: -18px; margin-top: 6px; color: #c9c3a5; font-size: 12px; }
+.idlist.terms > li { margin-bottom: 8px; }
+.condition-terms { margin: 2px 0 0 16px; padding: 0; color: #9fb8ad; }
+.digest-line { margin: 8px 0 0; font-size: 11px; overflow-wrap: anywhere; }
+.digest-line small { display: block; color: #9fb8ad; }

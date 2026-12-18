@@ -27,6 +27,8 @@ export interface PreparedMember {
   amountStroops: string;
   status: string;
   condition: string;
+  /** Complete registered condition, node by node (see conditionTerms in mechanism.ts). */
+  conditionTerms: string[];
 }
 
 export interface PreparedRun {
@@ -35,7 +37,7 @@ export interface PreparedRun {
   expiresAt: string;
   ledgerTime: string;
   proposals: { letters: string; coalition: string[] }[];
-  selected: { letters: string; coalition: string[]; members: PreparedMember[]; digest: string };
+  selected: { letters: string; coalition: string[]; members: PreparedMember[]; digest: string; digestVersion: string };
 }
 
 export interface ExecutionEvidence {
@@ -46,6 +48,8 @@ export interface ExecutionEvidence {
   letters: string;
   coalition: string[];
   digest: string;
+  /** The same digest from three sources, compared before any owner signed. */
+  digestCheck: { prepared: string; fromRegisteredTerms: string; contractView: string; requestedInAuthEntries: string[] };
   groupId: string;
   groupTransactionHash: string;
   registrationHashes: Record<string, string>;

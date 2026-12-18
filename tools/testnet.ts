@@ -18,18 +18,19 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   Address, BASE_FEE, Contract, Keypair, Networks, Operation, SorobanDataBuilder,
-  TransactionBuilder, rpc, scValToNative, xdr,
+  TransactionBuilder, authorizeEntry, rpc, scValToNative, xdr,
 } from "@stellar/stellar-sdk";
 import { Client as SorobanClient, KeypairSigner } from "@stellar/stellar-sdk/contract";
 import {
-  canonicalize, describeCondition, discover, poolOf, verifyCoalition,
+  canonicalize, conditionTerms, describeCondition, discover, poolOf, verifyCoalition,
   type Commitment, type Condition, type Node,
 } from "../src/core/mechanism";
-import { settlementDigest } from "../src/core/ids";
+import { SETTLE_DOMAIN, settlementDigest, type BoundTerms } from "../src/core/ids";
 import {
   C_VARIANTS, NATIVE_SAC_TESTNET, PARTY_LABELS, ROLES, STROOPS_PER_UNIT, buildScenario, hiddenCooperationSpecs,
   type BuiltScenario, type Letter, type Role,
 } from "../src/core/scenario";
+import { referenceLegacyV1Digest } from "../src/core/independent-xdr";
 import type { ExecutionConfig, ExecutionEvidence, PreparedRun, ServiceStatus } from "../src/api-types";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -207,8 +208,24 @@ function toContractNodes(c: Condition): unknown[] {
   });
 }
 
-async function invoke(method: string, args: Record<string, unknown>, authBy: Identity[]): Promise<{ hash: string; info: rpc.Api.GetSuccessfulTransactionResponse; result: any }> {
+/** The digest argument of each authorisation entry a simulation asks owners to sign. */
+function requestedDigests(entries: xdr.SorobanAuthorizationEntry[]): string[] {
+  return entries.map((e: any) => {
+    const arg = e.rootInvocation?.function?.contractFn?.args?.[0];
+    return arg ? Buffer.from(scValToNative(arg)).toString("hex") : "";
+  });
+}
+
+async function invoke(method: string, args: Record<string, unknown>, authBy: Identity[], expectDigest?: string): Promise<{ hash: string; info: rpc.Api.GetSuccessfulTransactionResponse; result: any; requested?: string[] }> {
   const tx = await client[method](args, { publicKey: pub("executor"), signTransaction: signer("executor") });
+  let requested: string[] | undefined;
+  if (expectDigest !== undefined) {
+    // Never sign anything but the prepared, independently verified digest.
+    requested = requestedDigests(tx.simulationData.result.auth);
+    if (!requested.length || requested.some((d) => d !== expectDigest)) {
+      throw new Error(`Refusing to sign: the transaction asks owners to authorise ${requested.join(", ") || "nothing"}, but the prepared digest is ${expectDigest}.`);
+    }
+  }
   const need = new Set(tx.needsNonInvokerSigningBy());
   for (const who of authBy) {
     if (!need.has(pub(who))) continue;
@@ -218,7 +235,7 @@ async function invoke(method: string, args: Record<string, unknown>, authBy: Ide
   const hash = sent.sendTransactionResponse?.hash ?? "";
   const info = await waitFor(hash);
   if (info.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new Error(`${method} transaction ${hash} failed.`);
-  return { hash, info: info as rpc.Api.GetSuccessfulTransactionResponse, result: sent.result };
+  return { hash, info: info as rpc.Api.GetSuccessfulTransactionResponse, result: sent.result, requested };
 }
 
 /** Status tag of a commitment read back through scValToNative (unit enum variants decode as ["Tag"]). */
@@ -302,6 +319,9 @@ function scenarioFor(config: ExecutionConfig, groupNonce: bigint, expiresAt: big
   return buildScenario({ identities: ids, groupNonce, expiresAt, unitScale: STROOPS_PER_UNIT, specs, removed: new Set(config.removed), amendedUnits: amended });
 }
 
+/** (id, condition) consent terms, in the given (canonical) order. */
+const boundTerms = (pool: ReadonlyMap<string, Commitment>, ids: string[]): BoundTerms[] => ids.map((id) => ({ id, condition: pool.get(id)!.condition }));
+
 const lettersOf = (s: BuiltScenario, ids: string[]) => ids.map((id) => s.letterOf.get(id)!).sort().join("");
 
 export async function prepare(config: ExecutionConfig, letters: string): Promise<PreparedRun> {
@@ -318,16 +338,21 @@ export async function prepare(config: ExecutionConfig, letters: string): Promise
   const chosen = d.proposals.find((p) => lettersOf(s, p.additions) === letters);
   if (!chosen) throw new Error(`No discovered path adds exactly ${letters || "nothing"} under this configuration.`);
   const runId = randomBytes(12).toString("hex");
-  const digest = settlementDigest(state!.contractId, s.group.id, chosen.coalition);
+  const byIdPrep = poolOf(s.commitments);
+  const digest = settlementDigest(state!.contractId, s.group.id, boundTerms(byIdPrep, chosen.coalition));
   runs.set(runId, { runId, config, scenario: s, groupNonce, letters, coalition: chosen.coalition, digest, createdAt: Date.now(), ledgerTime: now });
   const byId = poolOf(s.commitments);
   return {
     runId, groupId: s.group.id, expiresAt: String(now + EXPIRY_SECONDS), ledgerTime: String(now), proposals,
     selected: {
-      letters, coalition: chosen.coalition, digest,
+      letters, coalition: chosen.coalition, digest, digestVersion: SETTLE_DOMAIN,
       members: chosen.coalition.map((id) => {
         const c = byId.get(id)!;
-        return { letter: s.letterOf.get(id)!, id, owner: c.owner, beneficiary: c.beneficiary, amountStroops: String(c.amount), status: c.status, condition: describeCondition(c.condition, (x) => s.letterOf.get(x) ?? x.slice(0, 8)) };
+        return {
+          letter: s.letterOf.get(id)!, id, owner: c.owner, beneficiary: c.beneficiary, amountStroops: String(c.amount), status: c.status,
+          condition: describeCondition(c.condition, (x) => s.letterOf.get(x) ?? x.slice(0, 8)),
+          conditionTerms: conditionTerms(c.condition, (x) => s.letterOf.get(x)),
+        };
       }),
     },
   };
@@ -369,17 +394,26 @@ export async function execute(runId: string, coalition: string[]): Promise<Execu
     if (!same) {
       throw new Error(`On-chain commitment ${id} does not match the prepared terms.`);
     }
-    live.set(id, { ...local, status: "escrowed" });
+    // The condition used below is the one read from the contract, not the local copy.
+    live.set(id, { ...local, condition: nativeCondition(c.condition), status: "escrowed" });
   }
   const verdict = verifyCoalition(live, coalition, now, "contract");
   if (!verdict.ok) throw new Error(`Pre-settlement check failed: error ${verdict.error}.`);
+
+  // Consent integrity: reconstruct the digest from the registered conditions and ask the
+  // contract for its own; all must equal what was prepared, or nobody signs.
+  const fromRegisteredTerms = settlementDigest(state!.contractId, s.group.id, boundTerms(live, coalition));
+  const contractView = Buffer.from(await simulateRead(state!.contractId, "settlement_digest", [xdr.ScVal.scvVec(coalition.map((id) => xdr.ScVal.scvBytes(hexBuf(id))))])).toString("hex");
+  if (fromRegisteredTerms !== run.digest || contractView !== run.digest) {
+    throw new Error(`Registered terms do not match the prepared terms: prepared ${run.digest}, registered ${fromRegisteredTerms}, contract ${contractView}. Nothing was signed.`);
+  }
 
   const parties = [...new Set(s.commitments.flatMap((c) => [c.owner, c.beneficiary])), state!.contractId];
   const before: Record<string, string> = {};
   for (const a of parties) before[label(s, a)] = await balance(a);
 
   const owners = [...new Set(coalition.map((id) => s.roleOf.get(pool.get(id)!.owner)!))];
-  const settled = await invoke("settle", { ids: coalition.map(hexBuf) }, owners);
+  const settled = await invoke("settle", { ids: coalition.map(hexBuf) }, owners, run.digest);
 
   const after: Record<string, string> = {};
   for (const a of parties) after[label(s, a)] = await balance(a);
@@ -388,7 +422,9 @@ export async function execute(runId: string, coalition: string[]): Promise<Execu
 
   const evidence: ExecutionEvidence = {
     network: "Stellar Testnet", localSimulation: false, contractId: state!.contractId, runId, letters: run.letters,
-    coalition, digest: run.digest, groupId: s.group.id, groupTransactionHash, registrationHashes,
+    coalition, digest: run.digest,
+    digestCheck: { prepared: run.digest, fromRegisteredTerms, contractView, requestedInAuthEntries: settled.requested ?? [] },
+    groupId: s.group.id, groupTransactionHash, registrationHashes,
     settlementHash: settled.hash, settlementUrl: `https://stellar.expert/explorer/testnet/tx/${settled.hash}`,
     ledger: settled.info.ledger, returnValueStroops: String(unwrap(settled.result)),
     transfers: coalition.map((id) => { const c = pool.get(id)!; return { letter: s.letterOf.get(id)!, id, from: label(s, c.owner), to: label(s, c.beneficiary), amountStroops: String(c.amount) }; }),
@@ -449,7 +485,10 @@ function contractErrorOf(r: any): string | undefined {
     try {
       const body = ev.event.body.v0 ?? ev.event.body.value;
       for (const t of body.topics) {
-        if (t.type === "scvError" && t.error?.type === "sceContract") return `Error(Contract, #${t.error.contractCode})`;
+        if (t.type !== "scvError") continue;
+        if (t.error?.type === "sceContract") return `Error(Contract, #${t.error.contractCode})`;
+        const code = t.error?.code;
+        return `Error(${String(t.error?.type ?? "?").replace(/^sce/, "")}, ${code?.name ?? code?.type ?? String(code)})`;
       }
     } catch { /* keep looking */ }
   }
@@ -491,6 +530,53 @@ async function submitFailingSettle(ids: string[]): Promise<FailedAttempt> {
   return out;
 }
 
+
+/**
+ * Submit a settle in which every owner has genuinely signed an authorisation entry, but
+ * for `forgedDigest` instead of the digest the contract computes. The entries are taken
+ * from a real simulation and only their digest argument is replaced before signing.
+ */
+async function submitForgedConsent(ids: string[], owners: Identity[], forgedDigest: string): Promise<{ hash: string; status: string; hostError?: string; signedDigests: string[] }> {
+  const account = await server.getAccount(pub("executor"));
+  const args = [xdr.ScVal.scvVec(ids.map((id) => xdr.ScVal.scvBytes(hexBuf(id))))];
+  const probe = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.invokeContractFunction({ contract: state!.contractId, function: "settle", args })).setTimeout(60).build();
+  const sim = await server.simulateTransaction(probe);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(`settle simulation failed: ${sim.error}`);
+  const validUntil = sim.latestLedger + 100;
+  const byAddress = new Map(owners.map((o) => [pub(o), o]));
+  const signed: xdr.SorobanAuthorizationEntry[] = [];
+  for (const e of sim.result!.auth as any[]) {
+    const fn = e.rootInvocation.function.contractFn;
+    const forged = new xdr.SorobanAuthorizationEntry({
+      credentials: e.credentials,
+      rootInvocation: new xdr.SorobanAuthorizedInvocation({
+        function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(new xdr.InvokeContractArgs({
+          contractAddress: fn.contractAddress, functionName: fn.functionName, args: [xdr.ScVal.scvBytes(hexBuf(forgedDigest))],
+        })),
+        subInvocations: e.rootInvocation.subInvocations,
+      }),
+    } as any);
+    const who = byAddress.get(Address.fromScAddress(e.credentials.address.address).toString());
+    if (!who) throw new Error("Simulation requested an unexpected signer.");
+    signed.push(await authorizeEntry(forged as any, kp(who), validUntil, PASSPHRASE));
+  }
+  const base = sim.transactionData.build() as any;
+  const r = base.resources;
+  const data = new SorobanDataBuilder(base)
+    .setResources(Math.ceil(Number(r.instructions) * 1.5), Number(r.diskReadBytes), Number(r.writeBytes))
+    .setResourceFee(BigInt(base.resourceFee) * 2n).build();
+  const fresh = await server.getAccount(pub("executor"));
+  const tx = new TransactionBuilder(fresh, { fee: String(Number(BASE_FEE) + Number(BigInt(base.resourceFee) * 2n)), networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.invokeContractFunction({ contract: state!.contractId, function: "settle", args, auth: signed }))
+    .setSorobanData(data).setTimeout(60).build();
+  tx.sign(kp("executor"));
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error(`Forged-consent submission rejected before ledger: ${sent.errorResult?.toXDR("base64")}`);
+  const res = await waitFor(sent.hash);
+  return { hash: sent.hash, status: res.status, hostError: contractErrorOf(res), signedDigests: requestedDigests(signed) };
+}
+
 async function qualify(): Promise<void> {
   const base: ExecutionConfig = { cVariant: "original", removed: [], amended: {} };
   await mkdir(EVIDENCE_DIR, { recursive: true });
@@ -526,6 +612,48 @@ async function qualify(): Promise<void> {
     const withdrawals: Record<string, string> = {};
     for (const l of ["A", "B", "C", "E"] as Letter[]) withdrawals[l] = (await invoke("refund", { id: hexBuf(s.idOf[l]) }, [s.roleOf.get(pool.get(s.idOf[l])!.owner)!])).hash;
     await writeFile(path.join(EVIDENCE_DIR, "incompatible-ABCE.json"), JSON.stringify({ ...record, withdrawals }, null, 2) + "\n");
+  }
+
+  console.log("Qualifying rejection of consent signed for different conditional terms…");
+  {
+    const now = await ledgerTime();
+    const nonce = BigInt(Date.now()) * 1_000n + 997n;
+    const s = scenarioFor(base, nonce, now + EXPIRY_SECONDS);
+    const pool = poolOf(s.commitments);
+    const letters: Letter[] = ["A", "B", "C", "D"];
+    const groupHash = await createGroup(s, nonce);
+    const reg: Record<string, string> = {};
+    for (const l of letters) reg[l] = await register(s, pool.get(s.idOf[l])!);
+    const ids = canonicalize(letters.map((l) => s.idOf[l]));
+    const owners = [...new Set(ids.map((id) => s.roleOf.get(pool.get(id)!.owner)!))];
+    const correct = settlementDigest(state!.contractId, s.group.id, boundTerms(pool, ids));
+    // Same coalition IDs, but C's condition as in the "D OR E OR F" variant: payment IDs
+    // are identical, the conditional terms are not.
+    const variant = poolOf(scenarioFor({ ...base, cVariant: "any_one" }, nonce, now + EXPIRY_SECONDS).commitments);
+    if (variant.get(s.idOf.C)?.id !== s.idOf.C) throw new Error("variant changed C's payment ID");
+    const wrongCondition = settlementDigest(state!.contractId, s.group.id, ids.map((id) => ({ id, condition: (id === s.idOf.C ? variant : pool).get(id)!.condition })));
+    const legacyV1 = referenceLegacyV1Digest(state!.contractId, s.group.id, ids);
+    const contractView = Buffer.from(await simulateRead(state!.contractId, "settlement_digest", [xdr.ScVal.scvVec(ids.map((id) => xdr.ScVal.scvBytes(hexBuf(id))))])).toString("hex");
+    const parties = [...new Set(letters.flatMap((l) => [pool.get(s.idOf[l])!.owner, pool.get(s.idOf[l])!.beneficiary])), state!.contractId];
+    const snapshot = async () => { const b: Record<string, string> = {}; for (const a of parties) b[label(s, a)] = await balance(a); return b; };
+    const states = async () => { const o: Record<string, string> = {}; for (const l of letters) o[l] = statusTag(await onChain(s.idOf[l])) ?? "missing"; return o; };
+    const before = await snapshot();
+    const attemptWrongCondition = await submitForgedConsent(ids, owners, wrongCondition);
+    const attemptLegacyV1 = await submitForgedConsent(ids, owners, legacyV1);
+    const afterForged = await snapshot();
+    const statesAfterForged = await states();
+    const ok = await invoke("settle", { ids: ids.map(hexBuf) }, owners, correct);
+    const record = {
+      groupId: s.group.id, groupTransactionHash: groupHash, registrationHashes: reg, coalition: ids,
+      terms: Object.fromEntries(letters.map((l) => [l, conditionTerms(pool.get(s.idOf[l])!.condition, (x) => s.letterOf.get(x))])),
+      digests: { correct, contractView, wrongCondition, legacyV1 },
+      attemptWrongCondition, attemptLegacyV1,
+      balancesBeforeStroops: before, balancesAfterForgedAttemptsStroops: afterForged, statesAfterForgedAttempts: statesAfterForged,
+      correctSettlement: { hash: ok.hash, ledger: ok.info.ledger, returnValueStroops: String(unwrap(ok.result)), requestedInAuthEntries: ok.requested },
+      balancesAfterCorrectSettlementStroops: await snapshot(), statesAfterCorrectSettlement: await states(),
+    };
+    results.forgedConsent = record;
+    await writeFile(path.join(EVIDENCE_DIR, "forged-consent.json"), JSON.stringify(jsonSafe(record), null, 2) + "\n");
   }
 
   console.log("Qualifying expiry refund…");
