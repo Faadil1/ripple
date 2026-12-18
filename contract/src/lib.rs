@@ -1,15 +1,41 @@
 #![no_std]
+//! Ripple escrow, Phase 4C.
+//!
+//! Commitments are content-addressed, owner-authorised escrows inside an
+//! authenticated group. Each commitment carries a bounded positive condition
+//! (unconditional, explicit references to other commitments, recipient-specific
+//! funding, AND, OR). A coalition settles only when every member's owner has
+//! authorised the exact canonical coalition and every member's condition holds
+//! against that same coalition. All transfers happen in one invocation.
+//!
+//! See `docs/mechanism.md` for the full specification.
 
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, token, Address, BytesN,
-    Env, Vec,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, xdr::ToXdr, Address,
+    BytesN, Env, IntoVal, Symbol, Val, Vec,
 };
 
-const MAX_COALITION_SIZE: u32 = 12;
-const MAX_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
+/// Maximum commitments in one settlement. Mirrored by `LIMITS.maxCoalition` in TypeScript.
+pub const MAX_COALITION: u32 = 12;
+/// Maximum nodes in one condition.
+pub const MAX_NODES: u32 = 16;
+/// Maximum children of one AND / OR node.
+pub const MAX_CHILDREN: u32 = 8;
+/// Maximum condition depth (a leaf has depth 1).
+pub const MAX_DEPTH: u32 = 4;
+/// Maximum commitment references in one condition.
+pub const MAX_REFS: u32 = 8;
+/// Maximum funding requirements in one condition.
+pub const MAX_FUNDING: u32 = 4;
+/// Maximum participants and recipients in one group policy.
+pub const MAX_GROUP_MEMBERS: u32 = 16;
+/// Maximum expiry distance from registration time.
+pub const MAX_EXPIRY_SECONDS: u64 = 30 * 24 * 60 * 60;
+/// Largest single commitment amount. Keeps every coalition sum far inside i128.
+pub const MAX_AMOUNT: i128 = i64::MAX as i128;
 
 #[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
     InvalidAmount = 1,
@@ -24,55 +50,77 @@ pub enum Error {
     TooManyCommitments = 10,
     MixedGroup = 11,
     MixedAsset = 12,
-    UnsatisfiedFunding = 13,
-    UnsatisfiedRoles = 14,
-    AmountOverflow = 15,
+    UnsatisfiedCondition = 13,
+    AmountOverflow = 14,
+    InvalidGroup = 15,
+    GroupExists = 16,
+    UnknownGroup = 17,
+    NotGroupParticipant = 18,
+    RecipientNotAllowed = 19,
+    SelfPayment = 20,
+    NonCanonicalCoalition = 21,
+    EmptyCoalition = 22,
+}
+
+/// How a funding requirement measures what a recipient gets from a settlement.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FundingMeasure {
+    /// Sum of coalition transfers whose beneficiary is the recipient.
+    Gross,
+    /// Gross receipts minus coalition transfers the recipient itself pays out.
+    Net,
+}
+
+/// The recipient must receive at least `min_amount` of `asset` from this settlement,
+/// measured as gross receipts or net funding. Self-payments cannot exist (rejected at
+/// registration), so funds a party routes to itself never count.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundingReq {
+    pub recipient: Address,
+    pub asset: Address,
+    pub min_amount: i128,
+    pub measure: FundingMeasure,
+}
+
+/// One node of a condition. A condition is a non-empty `Vec<Node>` whose last element
+/// is the root; AND / OR children are indices of earlier nodes.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Node {
+    /// Always satisfied (an unconditional commitment).
+    Always,
+    /// Satisfied when the referenced commitment is a member of the same settlement.
+    Requires(BytesN<32>),
+    /// Satisfied when the recipient-specific funding requirement holds for the settlement.
+    Funding(FundingReq),
+    /// Every child is satisfied.
+    All(Vec<u32>),
+    /// At least one child is satisfied.
+    Any(Vec<u32>),
 }
 
 #[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Condition {
-    Funding(i128),
-    Roles(u32),
-    FundingRoles(i128, u32),
-}
-
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CommitmentRegistered {
-    #[topic]
-    pub id: BytesN<32>,
-    #[topic]
-    pub owner: Address,
-    pub amount: i128,
-    pub expires_at: u64,
-}
-
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CoalitionSettled {
-    #[topic]
-    pub group: BytesN<32>,
-    pub ids: Vec<BytesN<32>>,
-    pub total: i128,
-}
-
-#[contractevent]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CommitmentRefunded {
-    #[topic]
-    pub id: BytesN<32>,
-    #[topic]
-    pub owner: Address,
-    pub amount: i128,
-}
-
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
     Escrowed,
     Settled,
     Refunded,
+}
+
+/// Immutable group policy. Its ID is derived from the creator and a nonce, so only the
+/// creator can create it, and it can never be replaced.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Group {
+    pub id: BytesN<32>,
+    pub creator: Address,
+    pub asset: Address,
+    /// Owners allowed to register commitments in this group.
+    pub participants: Vec<Address>,
+    /// Beneficiaries (and funding-requirement recipients) allowed in this group.
+    pub recipients: Vec<Address>,
 }
 
 #[contracttype]
@@ -85,14 +133,247 @@ pub struct Commitment {
     pub asset: Address,
     pub amount: i128,
     pub expires_at: u64,
-    pub roles: u32,
-    pub condition: Condition,
+    pub nonce: u64,
+    pub condition: Vec<Node>,
     pub status: Status,
 }
 
 #[contracttype]
 enum DataKey {
+    Group(BytesN<32>),
     Commitment(BytesN<32>),
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GroupCreated {
+    #[topic]
+    pub group: BytesN<32>,
+    #[topic]
+    pub creator: Address,
+    pub asset: Address,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommitmentRegistered {
+    #[topic]
+    pub id: BytesN<32>,
+    #[topic]
+    pub owner: Address,
+    pub group: BytesN<32>,
+    pub beneficiary: Address,
+    pub amount: i128,
+    pub expires_at: u64,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CoalitionSettled {
+    #[topic]
+    pub group: BytesN<32>,
+    pub digest: BytesN<32>,
+    pub ids: Vec<BytesN<32>>,
+    pub total: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommitmentRefunded {
+    #[topic]
+    pub id: BytesN<32>,
+    #[topic]
+    pub owner: Address,
+    pub amount: i128,
+    /// true when the owner withdrew before expiry, false for a post-expiry refund.
+    pub withdrawn: bool,
+}
+
+fn contains(list: &Vec<Address>, item: &Address) -> bool {
+    for x in list.iter() {
+        if &x == item {
+            return true;
+        }
+    }
+    false
+}
+
+fn distinct(list: &Vec<Address>) -> bool {
+    for i in 0..list.len() {
+        for j in 0..i {
+            if list.get_unchecked(i) == list.get_unchecked(j) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn extend(env: &Env, key: &DataKey) {
+    let max = env.storage().max_ttl();
+    env.storage().persistent().extend_ttl(key, max / 2, max);
+    env.storage().instance().extend_ttl(max / 2, max);
+}
+
+/// Content address of a group: binds creator and nonce.
+pub fn group_id(env: &Env, creator: &Address, nonce: u64) -> BytesN<32> {
+    let preimage = (Symbol::new(env, "ripple_group_v1"), creator.clone(), nonce);
+    env.crypto().sha256(&preimage.to_xdr(env)).to_bytes()
+}
+
+/// Content address of a commitment: binds every payment term. The condition is
+/// deliberately excluded so that commitments can reference each other cyclically.
+#[allow(clippy::too_many_arguments)]
+pub fn commitment_id(
+    env: &Env,
+    group: &BytesN<32>,
+    owner: &Address,
+    beneficiary: &Address,
+    asset: &Address,
+    amount: i128,
+    expires_at: u64,
+    nonce: u64,
+) -> BytesN<32> {
+    let preimage = (
+        Symbol::new(env, "ripple_commitment_v1"),
+        group.clone(),
+        owner.clone(),
+        beneficiary.clone(),
+        asset.clone(),
+        amount,
+        expires_at,
+        nonce,
+    );
+    env.crypto().sha256(&preimage.to_xdr(env)).to_bytes()
+}
+
+/// Digest every owner signs to authorise one exact coalition.
+pub fn settlement_digest(
+    env: &Env,
+    contract: &Address,
+    group: &BytesN<32>,
+    ids: &Vec<BytesN<32>>,
+) -> BytesN<32> {
+    let preimage = (
+        Symbol::new(env, "ripple_settle_v1"),
+        contract.clone(),
+        group.clone(),
+        ids.clone(),
+    );
+    env.crypto().sha256(&preimage.to_xdr(env)).to_bytes()
+}
+
+/// Structural validation of a condition against its own commitment and group.
+pub fn validate_condition(
+    self_id: &BytesN<32>,
+    group: &Group,
+    nodes: &Vec<Node>,
+) -> Result<(), Error> {
+    let n = nodes.len();
+    if n == 0 || n > MAX_NODES {
+        return Err(Error::InvalidCondition);
+    }
+    let mut depth = [0_u32; MAX_NODES as usize];
+    let mut used = [false; MAX_NODES as usize];
+    let mut refs = 0_u32;
+    let mut funding = 0_u32;
+    for i in 0..n {
+        let d = match nodes.get_unchecked(i) {
+            Node::Always => 1,
+            Node::Requires(id) => {
+                refs += 1;
+                if refs > MAX_REFS || &id == self_id {
+                    return Err(Error::InvalidCondition);
+                }
+                1
+            }
+            Node::Funding(req) => {
+                funding += 1;
+                if funding > MAX_FUNDING
+                    || req.min_amount <= 0
+                    || req.min_amount > MAX_AMOUNT.saturating_mul(MAX_COALITION as i128)
+                {
+                    return Err(Error::InvalidCondition);
+                }
+                if req.asset != group.asset {
+                    return Err(Error::MixedAsset);
+                }
+                if !contains(&group.recipients, &req.recipient) {
+                    return Err(Error::RecipientNotAllowed);
+                }
+                1
+            }
+            Node::All(children) | Node::Any(children) => {
+                if children.is_empty() || children.len() > MAX_CHILDREN {
+                    return Err(Error::InvalidCondition);
+                }
+                let mut max_child = 0;
+                for c in children.iter() {
+                    if c >= i {
+                        return Err(Error::InvalidCondition);
+                    }
+                    used[c as usize] = true;
+                    max_child = max_child.max(depth[c as usize]);
+                }
+                max_child + 1
+            }
+        };
+        if d > MAX_DEPTH {
+            return Err(Error::InvalidCondition);
+        }
+        depth[i as usize] = d;
+    }
+    // Canonical form: every node except the root (last) must be reachable from a parent.
+    for i in 0..n - 1 {
+        if !used[i as usize] {
+            return Err(Error::InvalidCondition);
+        }
+    }
+    Ok(())
+}
+
+fn funding_of(members: &Vec<Commitment>, req: &FundingReq) -> Result<i128, Error> {
+    let mut received = 0_i128;
+    let mut paid = 0_i128;
+    for m in members.iter() {
+        if m.asset != req.asset {
+            continue;
+        }
+        // Self-payments are rejected at registration; the guard keeps the rule explicit.
+        if m.beneficiary == req.recipient && m.owner != req.recipient {
+            received = received
+                .checked_add(m.amount)
+                .ok_or(Error::AmountOverflow)?;
+        }
+        if m.owner == req.recipient && m.beneficiary != req.recipient {
+            paid = paid.checked_add(m.amount).ok_or(Error::AmountOverflow)?;
+        }
+    }
+    match req.measure {
+        FundingMeasure::Gross => Ok(received),
+        FundingMeasure::Net => received.checked_sub(paid).ok_or(Error::AmountOverflow),
+    }
+}
+
+/// Evaluate a validated condition against a coalition (ids sorted, members aligned).
+pub fn evaluate(
+    nodes: &Vec<Node>,
+    ids: &Vec<BytesN<32>>,
+    members: &Vec<Commitment>,
+) -> Result<bool, Error> {
+    let n = nodes.len();
+    let mut value = [false; MAX_NODES as usize];
+    for i in 0..n {
+        let v = match nodes.get_unchecked(i) {
+            Node::Always => true,
+            Node::Requires(id) => ids.binary_search(&id).is_ok(),
+            Node::Funding(req) => funding_of(members, &req)? >= req.min_amount,
+            Node::All(children) => children.iter().all(|c| value[c as usize]),
+            Node::Any(children) => children.iter().any(|c| value[c as usize]),
+        };
+        value[i as usize] = v;
+    }
+    Ok(value[(n - 1) as usize])
 }
 
 #[contract]
@@ -100,89 +381,163 @@ pub struct RippleEscrow;
 
 #[contractimpl]
 impl RippleEscrow {
-    /// Register an authorized commitment and move its test asset into escrow.
+    /// Create an immutable group policy. Only `creator` can create the group whose ID is
+    /// derived from (creator, nonce), so group IDs cannot be squatted.
+    pub fn create_group(
+        env: Env,
+        creator: Address,
+        nonce: u64,
+        asset: Address,
+        participants: Vec<Address>,
+        recipients: Vec<Address>,
+    ) -> Result<BytesN<32>, Error> {
+        creator.require_auth();
+        if participants.is_empty()
+            || recipients.is_empty()
+            || participants.len() > MAX_GROUP_MEMBERS
+            || recipients.len() > MAX_GROUP_MEMBERS
+            || !distinct(&participants)
+            || !distinct(&recipients)
+        {
+            return Err(Error::InvalidGroup);
+        }
+        let id = group_id(&env, &creator, nonce);
+        let key = DataKey::Group(id.clone());
+        if env.storage().persistent().has(&key) {
+            return Err(Error::GroupExists);
+        }
+        let group = Group {
+            id: id.clone(),
+            creator: creator.clone(),
+            asset: asset.clone(),
+            participants,
+            recipients,
+        };
+        env.storage().persistent().set(&key, &group);
+        extend(&env, &key);
+        GroupCreated {
+            group: id.clone(),
+            creator,
+            asset,
+        }
+        .publish(&env);
+        Ok(id)
+    }
+
+    /// Register an owner-authorised commitment and move its amount into escrow.
+    /// Returns its content-addressed ID.
+    #[allow(clippy::too_many_arguments)]
     pub fn register(
         env: Env,
-        id: BytesN<32>,
-        group: BytesN<32>,
         owner: Address,
+        group: BytesN<32>,
         beneficiary: Address,
-        asset: Address,
         amount: i128,
         expires_at: u64,
-        roles: u32,
-        condition: Condition,
-    ) -> Result<(), Error> {
+        nonce: u64,
+        condition: Vec<Node>,
+    ) -> Result<BytesN<32>, Error> {
         owner.require_auth();
-        let now = env.ledger().timestamp();
-        if amount <= 0 {
+        let policy: Group = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Group(group.clone()))
+            .ok_or(Error::UnknownGroup)?;
+        if !contains(&policy.participants, &owner) {
+            return Err(Error::NotGroupParticipant);
+        }
+        if !contains(&policy.recipients, &beneficiary) {
+            return Err(Error::RecipientNotAllowed);
+        }
+        if owner == beneficiary {
+            return Err(Error::SelfPayment);
+        }
+        if amount <= 0 || amount > MAX_AMOUNT {
             return Err(Error::InvalidAmount);
         }
+        let now = env.ledger().timestamp();
         if expires_at <= now {
             return Err(Error::InvalidExpiry);
         }
         if expires_at - now > MAX_EXPIRY_SECONDS {
             return Err(Error::ExpiryTooFar);
         }
-        if !Self::valid_condition(&condition) {
-            return Err(Error::InvalidCondition);
-        }
+        let id = commitment_id(
+            &env,
+            &group,
+            &owner,
+            &beneficiary,
+            &policy.asset,
+            amount,
+            expires_at,
+            nonce,
+        );
+        validate_condition(&id, &policy, &condition)?;
         let key = DataKey::Commitment(id.clone());
         if env.storage().persistent().has(&key) {
             return Err(Error::DuplicateId);
         }
 
-        token::Client::new(&env, &asset).transfer(&owner, &env.current_contract_address(), &amount);
+        token::Client::new(&env, &policy.asset).transfer(
+            &owner,
+            env.current_contract_address(),
+            &amount,
+        );
         let item = Commitment {
             id: id.clone(),
-            group,
+            group: group.clone(),
             owner: owner.clone(),
-            beneficiary,
-            asset,
+            beneficiary: beneficiary.clone(),
+            asset: policy.asset,
             amount,
             expires_at,
-            roles,
+            nonce,
             condition,
             status: Status::Escrowed,
         };
         env.storage().persistent().set(&key, &item);
-        env.storage()
-            .persistent()
-            .extend_ttl(&key, 100_000, 6_000_000);
+        extend(&env, &key);
         CommitmentRegistered {
-            id,
+            id: id.clone(),
             owner,
+            group,
+            beneficiary,
             amount,
             expires_at,
         }
         .publish(&env);
-        Ok(())
+        Ok(id)
     }
 
-    /// Independently validate every member and transfer all escrowed funds atomically.
+    /// Settle one canonical coalition (IDs strictly ascending). Every distinct owner must
+    /// authorise `settlement_digest(contract, group, ids)`, so nobody can settle a
+    /// coalition a member did not choose. Every member's condition is re-evaluated here
+    /// against the submitted set; the off-chain solver is never trusted.
     pub fn settle(env: Env, ids: Vec<BytesN<32>>) -> Result<i128, Error> {
-        if ids.is_empty() || ids.len() > MAX_COALITION_SIZE {
+        if ids.is_empty() {
+            return Err(Error::EmptyCoalition);
+        }
+        if ids.len() > MAX_COALITION {
             return Err(Error::TooManyCommitments);
         }
-        let now = env.ledger().timestamp();
-        let mut selected = Vec::<Commitment>::new(&env);
-        let mut total = 0_i128;
-        let mut roles = 0_u32;
-        let mut first_group: Option<BytesN<32>> = None;
-        let mut first_asset: Option<Address> = None;
-
-        for i in 0..ids.len() {
-            let id = ids.get(i).unwrap();
-            for j in 0..i {
-                if ids.get(j).unwrap() == id {
-                    return Err(Error::DuplicateId);
-                }
+        for i in 1..ids.len() {
+            let prev = ids.get_unchecked(i - 1);
+            let cur = ids.get_unchecked(i);
+            if prev == cur {
+                return Err(Error::DuplicateId);
             }
-            let key = DataKey::Commitment(id);
+            if prev > cur {
+                return Err(Error::NonCanonicalCoalition);
+            }
+        }
+        let now = env.ledger().timestamp();
+        let mut members = Vec::<Commitment>::new(&env);
+        let mut total = 0_i128;
+        for id in ids.iter() {
             let item: Commitment = env
                 .storage()
                 .persistent()
-                .get(&key)
+                .get(&DataKey::Commitment(id))
                 .ok_or(Error::UnknownCommitment)?;
             if item.status != Status::Escrowed {
                 return Err(Error::WrongStatus);
@@ -190,64 +545,63 @@ impl RippleEscrow {
             if item.expires_at <= now {
                 return Err(Error::Expired);
             }
-            if let Some(group) = &first_group {
-                if group != &item.group {
+            if let Some(first) = members.first() {
+                if first.group != item.group {
                     return Err(Error::MixedGroup);
                 }
-            } else {
-                first_group = Some(item.group.clone());
-            }
-            if let Some(asset) = &first_asset {
-                if asset != &item.asset {
+                if first.asset != item.asset {
                     return Err(Error::MixedAsset);
                 }
-            } else {
-                first_asset = Some(item.asset.clone());
             }
             total = total
                 .checked_add(item.amount)
                 .ok_or(Error::AmountOverflow)?;
-            roles |= item.roles;
-            selected.push_back(item);
+            members.push_back(item);
         }
+        let group = members.get_unchecked(0).group;
+        let digest = settlement_digest(&env, &env.current_contract_address(), &group, &ids);
 
-        for item in selected.iter() {
-            match item.condition {
-                Condition::Funding(min_total) if total < min_total => {
-                    return Err(Error::UnsatisfiedFunding)
+        // Consent: each distinct owner authorises this exact coalition once.
+        let args: Vec<Val> = Vec::from_array(&env, [digest.clone().into_val(&env)]);
+        for i in 0..members.len() {
+            let owner = members.get_unchecked(i).owner;
+            let mut seen = false;
+            for j in 0..i {
+                if members.get_unchecked(j).owner == owner {
+                    seen = true;
+                    break;
                 }
-                Condition::Roles(required_roles) if roles & required_roles != required_roles => {
-                    return Err(Error::UnsatisfiedRoles)
-                }
-                Condition::FundingRoles(min_total, required_roles) => {
-                    if total < min_total {
-                        return Err(Error::UnsatisfiedFunding);
-                    }
-                    if roles & required_roles != required_roles {
-                        return Err(Error::UnsatisfiedRoles);
-                    }
-                }
-                _ => {}
+            }
+            if !seen {
+                owner.require_auth_for_args(args.clone());
             }
         }
 
-        // Contract storage and SAC transfers share the transaction: any failed transfer
-        // rolls back all token and status changes.
-        for item in selected.iter() {
-            token::Client::new(&env, &item.asset).transfer(
+        for m in members.iter() {
+            if !evaluate(&m.condition, &ids, &members)? {
+                return Err(Error::UnsatisfiedCondition);
+            }
+        }
+
+        // Storage writes and SAC transfers share the invocation: any failed transfer
+        // rolls back every transfer and status change.
+        for m in members.iter() {
+            token::Client::new(&env, &m.asset).transfer(
                 &env.current_contract_address(),
-                &item.beneficiary,
-                &item.amount,
+                &m.beneficiary,
+                &m.amount,
             );
         }
-        for item in selected.iter() {
-            let key = DataKey::Commitment(item.id.clone());
-            let mut settled = item.clone();
+        for m in members.iter() {
+            let key = DataKey::Commitment(m.id.clone());
+            let mut settled = m.clone();
             settled.status = Status::Settled;
             env.storage().persistent().set(&key, &settled);
+            extend(&env, &key);
         }
         CoalitionSettled {
-            group: first_group.unwrap(),
+            group,
+            digest,
             ids,
             total,
         }
@@ -255,7 +609,8 @@ impl RippleEscrow {
         Ok(total)
     }
 
-    /// Return escrowed funds after expiry. Successful settlement cannot be refunded.
+    /// Return escrow to the owner. Before expiry only the owner may withdraw; at or after
+    /// expiry anyone may trigger the refund. A settled commitment can never be refunded.
     pub fn refund(env: Env, id: BytesN<32>) -> Result<i128, Error> {
         let key = DataKey::Commitment(id.clone());
         let mut item: Commitment = env
@@ -266,8 +621,9 @@ impl RippleEscrow {
         if item.status != Status::Escrowed {
             return Err(Error::WrongStatus);
         }
-        if env.ledger().timestamp() < item.expires_at {
-            return Err(Error::NotExpired);
+        let withdrawn = env.ledger().timestamp() < item.expires_at;
+        if withdrawn {
+            item.owner.require_auth();
         }
         token::Client::new(&env, &item.asset).transfer(
             &env.current_contract_address(),
@@ -276,10 +632,12 @@ impl RippleEscrow {
         );
         item.status = Status::Refunded;
         env.storage().persistent().set(&key, &item);
+        extend(&env, &key);
         CommitmentRefunded {
             id,
             owner: item.owner,
             amount: item.amount,
+            withdrawn,
         }
         .publish(&env);
         Ok(item.amount)
@@ -289,361 +647,56 @@ impl RippleEscrow {
         env.storage().persistent().get(&DataKey::Commitment(id))
     }
 
-    fn valid_condition(condition: &Condition) -> bool {
-        match condition {
-            Condition::Funding(min_total) => *min_total > 0,
-            Condition::Roles(required_roles) => *required_roles != 0,
-            Condition::FundingRoles(min_total, required_roles) => {
-                *min_total > 0 && *required_roles != 0
-            }
-        }
+    pub fn get_group(env: Env, id: BytesN<32>) -> Option<Group> {
+        env.storage().persistent().get(&DataKey::Group(id))
     }
-}
 
-#[cfg(test)]
-mod test {
-    use super::*;
-    use soroban_sdk::{
-        testutils::{Address as _, Ledger},
-        token::StellarAssetClient,
-    };
-
-    fn setup() -> (Env, Address, Address, Address, Address, Address) {
-        let env = Env::default();
-        env.mock_all_auths();
-        env.ledger().with_mut(|l| l.timestamp = 100);
-        let admin = Address::generate(&env);
-        let owner_a = Address::generate(&env);
-        let owner_b = Address::generate(&env);
-        let beneficiary = Address::generate(&env);
-        let token = env.register_stellar_asset_contract_v2(admin);
-        StellarAssetClient::new(&env, &token.address()).mint(&owner_a, &1000);
-        StellarAssetClient::new(&env, &token.address()).mint(&owner_b, &1000);
-        let contract = env.register(RippleEscrow, ());
-        (
-            env,
-            contract,
-            token.address(),
-            owner_a,
-            owner_b,
-            beneficiary,
+    /// Pure helper: the ID a commitment with these terms would receive.
+    #[allow(clippy::too_many_arguments)]
+    pub fn commitment_id(
+        env: Env,
+        group: BytesN<32>,
+        owner: Address,
+        beneficiary: Address,
+        asset: Address,
+        amount: i128,
+        expires_at: u64,
+        nonce: u64,
+    ) -> BytesN<32> {
+        commitment_id(
+            &env,
+            &group,
+            &owner,
+            &beneficiary,
+            &asset,
+            amount,
+            expires_at,
+            nonce,
         )
     }
 
-    fn id(env: &Env, n: u8) -> BytesN<32> {
-        let mut bytes = [0_u8; 32];
-        bytes[31] = n;
-        BytesN::from_array(env, &bytes)
+    /// Pure helper: the group ID (creator, nonce) would receive.
+    pub fn group_id(env: Env, creator: Address, nonce: u64) -> BytesN<32> {
+        group_id(&env, &creator, nonce)
     }
 
-    fn register(
-        env: &Env,
-        contract: &Address,
-        token: &Address,
-        owner: &Address,
-        beneficiary: &Address,
-        n: u8,
-        amount: i128,
-        role_mask: u32,
-    ) {
-        let client = RippleEscrowClient::new(env, contract);
-        client.register(
-            &id(env, n),
-            &id(env, 99),
-            owner,
-            beneficiary,
-            token,
-            &amount,
-            &200,
-            &role_mask,
-            &Condition::FundingRoles(100, 3),
-        );
-    }
-
-    #[test]
-    fn settles_coalition_atomically_and_blocks_replay() {
-        let (env, contract, token, owner_a, owner_b, beneficiary) = setup();
-        register(&env, &contract, &token, &owner_a, &beneficiary, 1, 60, 1);
-        register(&env, &contract, &token, &owner_b, &beneficiary, 2, 40, 2);
-        let client = RippleEscrowClient::new(&env, &contract);
-        assert_eq!(
-            client.settle(&Vec::from_array(&env, [id(&env, 1), id(&env, 2)])),
-            100
-        );
-        assert_eq!(token::Client::new(&env, &token).balance(&beneficiary), 100);
-        assert_eq!(
-            client.get_commitment(&id(&env, 1)).unwrap().status,
-            Status::Settled
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 1), id(&env, 2)]))
-                .unwrap_err(),
-            Ok(Error::WrongStatus)
-        );
-    }
-
-    #[test]
-    fn rejects_unsatisfied_conditions_and_duplicate_ids() {
-        let (env, contract, token, owner_a, _owner_b, beneficiary) = setup();
-        register(&env, &contract, &token, &owner_a, &beneficiary, 3, 60, 1);
-        let client = RippleEscrowClient::new(&env, &contract);
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 3)]))
-                .unwrap_err(),
-            Ok(Error::UnsatisfiedFunding)
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 3), id(&env, 3)]))
-                .unwrap_err(),
-            Ok(Error::DuplicateId)
-        );
-        assert_eq!(
-            client
-                .try_register(
-                    &id(&env, 3),
-                    &id(&env, 99),
-                    &owner_a,
-                    &beneficiary,
-                    &token,
-                    &60,
-                    &200,
-                    &1,
-                    &Condition::FundingRoles(100, 3)
-                )
-                .unwrap_err(),
-            Ok(Error::DuplicateId)
-        );
-        assert_eq!(token::Client::new(&env, &token).balance(&contract), 60);
-    }
-
-    #[test]
-    fn rejects_missing_roles_mixed_groups_and_mixed_assets() {
-        let (env, contract, token, owner_a, owner_b, beneficiary) = setup();
-        let client = RippleEscrowClient::new(&env, &contract);
-        client.register(
-            &id(&env, 9),
-            &id(&env, 99),
-            &owner_a,
-            &beneficiary,
-            &token,
-            &100,
-            &200,
-            &1,
-            &Condition::FundingRoles(100, 3),
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 9)]))
-                .unwrap_err(),
-            Ok(Error::UnsatisfiedRoles)
-        );
-
-        client.register(
-            &id(&env, 10),
-            &id(&env, 98),
-            &owner_b,
-            &beneficiary,
-            &token,
-            &40,
-            &200,
-            &2,
-            &Condition::FundingRoles(100, 3),
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 9), id(&env, 10)]))
-                .unwrap_err(),
-            Ok(Error::MixedGroup)
-        );
-
-        let other_admin = Address::generate(&env);
-        let other_asset = env
-            .register_stellar_asset_contract_v2(other_admin)
-            .address();
-        StellarAssetClient::new(&env, &other_asset).mint(&owner_b, &40);
-        client.register(
-            &id(&env, 11),
-            &id(&env, 99),
-            &owner_b,
-            &beneficiary,
-            &other_asset,
-            &40,
-            &200,
-            &2,
-            &Condition::FundingRoles(100, 3),
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 9), id(&env, 11)]))
-                .unwrap_err(),
-            Ok(Error::MixedAsset)
-        );
-    }
-
-    #[test]
-    fn funding_only_and_roles_only_templates_settle_together() {
-        let (env, contract, token, owner_a, owner_b, beneficiary) = setup();
-        let client = RippleEscrowClient::new(&env, &contract);
-        client.register(
-            &id(&env, 12),
-            &id(&env, 99),
-            &owner_a,
-            &beneficiary,
-            &token,
-            &60,
-            &200,
-            &1,
-            &Condition::Funding(60),
-        );
-        client.register(
-            &id(&env, 13),
-            &id(&env, 99),
-            &owner_b,
-            &beneficiary,
-            &token,
-            &40,
-            &200,
-            &2,
-            &Condition::Roles(2),
-        );
-        assert_eq!(
-            client.settle(&Vec::from_array(&env, [id(&env, 12), id(&env, 13)])),
-            100
-        );
-        assert_eq!(token::Client::new(&env, &token).balance(&beneficiary), 100);
-    }
-
-    #[test]
-    fn expired_commitment_refunds_once_and_cannot_settle() {
-        let (env, contract, token, owner_a, _owner_b, beneficiary) = setup();
-        register(&env, &contract, &token, &owner_a, &beneficiary, 4, 60, 1);
-        let client = RippleEscrowClient::new(&env, &contract);
-        assert_eq!(
-            client.try_refund(&id(&env, 4)).unwrap_err(),
-            Ok(Error::NotExpired)
-        );
-        env.ledger().with_mut(|l| l.timestamp = 201);
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 4)]))
-                .unwrap_err(),
-            Ok(Error::Expired)
-        );
-        assert_eq!(client.refund(&id(&env, 4)), 60);
-        assert_eq!(token::Client::new(&env, &token).balance(&owner_a), 1000);
-        assert_eq!(
-            client.try_refund(&id(&env, 4)).unwrap_err(),
-            Ok(Error::WrongStatus)
-        );
-        assert_eq!(
-            client
-                .try_settle(&Vec::from_array(&env, [id(&env, 4)]))
-                .unwrap_err(),
-            Ok(Error::WrongStatus)
-        );
-    }
-
-    #[test]
-    fn unauthorized_registration_and_insufficient_escrow_are_rejected() {
-        let env = Env::default();
-        env.ledger().with_mut(|l| l.timestamp = 100);
-        let admin = Address::generate(&env);
-        let owner = Address::generate(&env);
-        let beneficiary = Address::generate(&env);
-        let token = env.register_stellar_asset_contract_v2(admin);
-        let token_address = token.address();
-        let contract = env.register(RippleEscrow, ());
-        let client = RippleEscrowClient::new(&env, &contract);
-        let unauthorized = client.try_register(
-            &id(&env, 5),
-            &id(&env, 99),
-            &owner,
-            &beneficiary,
-            &token_address,
-            &60,
-            &200,
-            &1,
-            &Condition::Funding(60),
-        );
-        assert!(unauthorized.is_err());
-
-        env.mock_all_auths();
-        let too_large = client.try_register(
-            &id(&env, 6),
-            &id(&env, 99),
-            &owner,
-            &beneficiary,
-            &token_address,
-            &60,
-            &200,
-            &1,
-            &Condition::Funding(60),
-        );
-        assert!(too_large.is_err());
-        assert!(client.get_commitment(&id(&env, 6)).is_none());
-        assert_eq!(
-            token::Client::new(&env, &token_address).balance(&contract),
-            0
-        );
-    }
-
-    #[test]
-    fn failed_later_transfer_rolls_back_earlier_transfer_and_status_changes() {
-        let (env, contract, token, owner_a, owner_b, beneficiary) = setup();
-        let beneficiary_b = Address::generate(&env);
-        let token_client = token::Client::new(&env, &token);
-        let item_a = Commitment {
-            id: id(&env, 7),
-            group: id(&env, 99),
-            owner: owner_a,
-            beneficiary: beneficiary.clone(),
-            asset: token.clone(),
-            amount: 5,
-            expires_at: 200,
-            roles: 1,
-            condition: Condition::Funding(1),
-            status: Status::Escrowed,
-        };
-        let item_b = Commitment {
-            id: id(&env, 8),
-            group: id(&env, 99),
-            owner: owner_b,
-            beneficiary: beneficiary_b.clone(),
-            asset: token.clone(),
-            amount: 1,
-            expires_at: 200,
-            roles: 1,
-            condition: Condition::Funding(1),
-            status: Status::Escrowed,
-        };
-        env.as_contract(&contract, || {
-            env.storage()
-                .persistent()
-                .set(&DataKey::Commitment(id(&env, 7)), &item_a);
-            env.storage()
-                .persistent()
-                .set(&DataKey::Commitment(id(&env, 8)), &item_b);
-        });
-        // Simulate corrupted/incomplete escrow state. The first payout can be made,
-        // while the second SAC transfer fails for lack of funds.
-        token::StellarAssetClient::new(&env, &token).mint(&contract, &5);
-        let client = RippleEscrowClient::new(&env, &contract);
-        assert!(client
-            .try_settle(&Vec::from_array(&env, [id(&env, 7), id(&env, 8)]))
-            .is_err());
-        assert_eq!(token_client.balance(&contract), 5);
-        assert_eq!(token_client.balance(&beneficiary), 0);
-        assert_eq!(token_client.balance(&beneficiary_b), 0);
-        assert_eq!(
-            client.get_commitment(&id(&env, 7)).unwrap().status,
-            Status::Escrowed
-        );
-        assert_eq!(
-            client.get_commitment(&id(&env, 8)).unwrap().status,
-            Status::Escrowed
-        );
+    /// Pure helper: the digest owners authorise for a coalition.
+    pub fn settlement_digest(env: Env, group: BytesN<32>, ids: Vec<BytesN<32>>) -> BytesN<32> {
+        settlement_digest(&env, &env.current_contract_address(), &group, &ids)
     }
 }
+
+/// Test environment without on-disk snapshots (thousands of generated cases).
+#[cfg(test)]
+pub(crate) fn test_env() -> Env {
+    Env::new_with_config(soroban_sdk::testutils::EnvTestConfig {
+        capture_snapshot_at_drop: false,
+    })
+}
+
+#[cfg(test)]
+mod equivalence;
+#[cfg(test)]
+mod phase4b_regression;
+#[cfg(test)]
+mod test;
