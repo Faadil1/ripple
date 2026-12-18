@@ -561,6 +561,14 @@ impl RippleEscrow {
         let group = members.get_unchecked(0).group;
         let digest = settlement_digest(&env, &env.current_contract_address(), &group, &ids);
 
+        // Conditions are checked before authorisation so that an incompatible coalition
+        // fails without consuming any signature nonce. Both happen before any transfer.
+        for m in members.iter() {
+            if !evaluate(&m.condition, &ids, &members)? {
+                return Err(Error::UnsatisfiedCondition);
+            }
+        }
+
         // Consent: each distinct owner authorises this exact coalition once.
         let args: Vec<Val> = Vec::from_array(&env, [digest.clone().into_val(&env)]);
         for i in 0..members.len() {
@@ -574,12 +582,6 @@ impl RippleEscrow {
             }
             if !seen {
                 owner.require_auth_for_args(args.clone());
-            }
-        }
-
-        for m in members.iter() {
-            if !evaluate(&m.condition, &ids, &members)? {
-                return Err(Error::UnsatisfiedCondition);
             }
         }
 

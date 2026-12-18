@@ -1108,3 +1108,17 @@ fn known_answer_ids_match_typescript() {
         include_str!("../../fixtures/kat-digest.txt").trim()
     );
 }
+
+#[test]
+fn incompatible_coalition_fails_before_any_signature_is_needed() {
+    let h = hidden_cooperation();
+    let [a, b, c, _, e, _] = &h.ids;
+    let fx = &h.fx;
+    fx.env.set_auths(&[]);
+    assert_eq!(
+        fx.client()
+            .try_settle(&fx.canonical(&[a, b, c, e]))
+            .unwrap_err(),
+        Ok(Error::UnsatisfiedCondition)
+    );
+}
