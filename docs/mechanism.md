@@ -1,4 +1,4 @@
-# Ripple mechanism specification (Phase 4C)
+# Ripple mechanism specification (Phase 4C, consent revised in Phase 4D)
 
 Ripple settles sets of **interdependent commitments**. Each commitment is an escrowed promise by one owner to pay one beneficiary, conditional on other specific commitments (or recipient-specific funding) being settled in the same atomic transaction. Ripple's discovery engine searches for the combinations that make every condition true at once; the Soroban contract re-verifies the proposed combination on its own and settles it all-or-nothing.
 
@@ -85,10 +85,26 @@ The two measures are distinct and named explicitly. Payments to other recipients
 1. `ids` non-empty (`EmptyCoalition`), at most 12 (`TooManyCommitments`), strictly ascending by bytes (`DuplicateId` / `NonCanonicalCoalition`). The canonical form is the sorted list, so one coalition has exactly one representation.
 2. For each ID in order: registered (`UnknownCommitment`), `Escrowed` (`WrongStatus`), `expires_at > ledger time` (`Expired`), same group (`MixedGroup`) and asset (`MixedAsset`) as the first; checked `i128` total.
 3. Every member's condition evaluated against this exact set (`UnsatisfiedCondition`).
-4. **Consent.** `digest = sha256(XDR(("ripple_settle_v1", contract, group, ids)))`. Each distinct owner must authorise `settle` with argument `digest` (`require_auth_for_args`). Signatures for one coalition never authorise another (the digest differs), so nobody can cherry-pick a subset, and participants choose between alternative valid coalitions by which digest they sign. Soroban auth entries can be pre-signed independently, with a signature expiration ledger, and assembled later.
+4. **Consent (condition-bound, v2).** The contract builds the consent terms from storage: for each member, in canonical ID order, the pair `(id, condition)` where `condition` is the member's registered `Vec<Node>`. Then
+
+   ```
+   digest = sha256(XDR(("ripple_settle_v2", contract, group, [(id_1, condition_1), …, (id_n, condition_n)])))
+   ```
+
+   Each distinct owner must authorise `settle` with argument `digest` (`require_auth_for_args`). Because the payment terms are bound through the content-addressed IDs and each condition is paired with the ID it is registered under, a signature covers exactly these payments under exactly these conditions. Signatures for one coalition, or for the same coalition under any other conditions, never authorise this one, so nobody can cherry-pick a subset or substitute conditional terms, and participants choose between alternative valid coalitions by which digest they sign. Soroban auth entries can be pre-signed independently, with a signature expiration ledger, and assembled later. The digest is never accepted from the caller.
 5. All transfers to the stored beneficiaries, all statuses set to `Settled`, one `CoalitionSettled{group, digest, ids, total}` event. Any failure anywhere reverts everything (one Soroban invocation).
 
 Conditions are checked before authorisation so that an incompatible coalition fails without consuming signature nonces. Both precede every transfer.
+
+### Consent encoding
+
+- **Canonical condition encoding.** A condition is encoded exactly as registered: the Soroban XDR of its `Vec<Node>`. Each node is a `contracttype` enum, i.e. `ScVec[Symbol(variant), value?]`: `Always` → `[Always]`; `Requires(id)` → `[Requires, Bytes(32)]`; `Funding(req)` → `[Funding, ScMap{asset, measure, min_amount, recipient}]` with keys in that sorted order, `measure` as `[Gross]` or `[Net]`, `min_amount` as `I128`; `All(children)` / `Any(children)` → `[All|Any, Vec<U32>]`. Registration validates structure (children precede their parent, the root is last, bounded size), and storage is immutable, so the encoding of a registered condition never changes. No normalisation is applied: two node lists with the same meaning but different structure give different digests, and owners consent to the exact list.
+- **Binding.** Each condition is paired with its commitment ID inside the preimage, and pairs appear in canonical ID order, so swapping conditions between members, reordering members or omitting one changes the digest.
+- **IDs stay payment-only.** `commitment_id` still hashes only `(group, owner, beneficiary, asset, amount, expires_at, nonce)`. Conditions are not hashed into IDs, so cyclic references remain expressible (A can reference D's ID before D exists, and D can reference A).
+- **Versioning.** The domain tag `ripple_settle_v2` replaces `ripple_settle_v1` (IDs only). The contract has no code path that computes or accepts a v1 digest, so consent collected under v1 cannot authorise any settlement (`consent_under_the_retired_v1_digest_is_refused`, and the testnet transaction in `evidence/phase4d/`).
+- **Helpers.** `consent_digest(group, members)` is a pure function of its arguments (for hypothetical members before registration). `settlement_digest(ids)` reads the registered conditions and returns the digest `settle` will require. TypeScript: `settlementDigest(contract, group, [{id, condition}])` in `src/core/ids.ts`.
+- **Known-answer vectors.** `fixtures/kat-consent.json`, computed by an encoder written from the XDR definitions without the Stellar SDK (`src/core/independent-xdr.ts`) and reproduced by the contract and the SDK encoder.
+- Threat model: [consent-integrity.md](consent-integrity.md).
 
 `refund(id)`: before expiry only the owner may withdraw (owner auth); at or after expiry anyone may trigger it. Funds always return to the stored owner. Settled or refunded commitments are terminal.
 
