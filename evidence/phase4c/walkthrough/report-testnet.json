@@ -1,0 +1,87 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "at": "2026-12-18T13:05:46.803Z",
+  "1_initial": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Stellar Testnet service connected"
+  },
+  "2_remove_D": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Stellar Testnet service connected"
+  },
+  "3_condition_D_AND_E_AND_F": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D AND E AND F: not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D + E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Stellar Testnet service connected"
+  },
+  "4_amend_D_to_11": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Stellar Testnet service connected"
+  },
+  "5_select_EF": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": "PATH 2 · ADD E + F",
+    "prepareDisabled": false,
+    "executeDisabled": true,
+    "status": "Stellar Testnet service connected"
+  },
+  "6_prepared": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": "PATH 2 · ADD E + F",
+    "prepareDisabled": false,
+    "executeDisabled": false,
+    "status": "Prepared on testnet terms: path E + F"
+  },
+  "7_executed": {
+    "badge": "STELLAR TESTNET · SERVICE CONNECTED",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": "PATH 2 · ADD E + F",
+    "prepareDisabled": false,
+    "executeDisabled": true,
+    "status": "Settled on Stellar Testnet: path E + F",
+    "evidence": "5 · LEDGER EVIDENCE · STELLAR TESTNET\nSettled in ledger 6315107\n\nSettlement transaction 782fc4d5953ba572dbc5b44f81b4468efafcf82916a1a922127b8c3a353799aa ↗\n\nContract CBNTUFDAZR2KJXE7Q4PNDZ7GI2GRPOLY6O2VECC5V6JRV6PLGV3KOJDS · Digest 6598736c4836da43bab57cd8c8be7536603013a9ea7cbe2d664174a4009d1cd0\n\nCommitment\tFrom\tTo\tStroops\nF\tOyster farm (synthetic)\tTimber barge operator (synthetic)\t500000\nA\tResidents' dock fund (synthetic)\tDock carpenter (synthetic)\t4000000\nB\tDock carpenter (synthetic)\tTimber barge operator (synthetic)\t3500000\nE\tFish market (synthetic)\tTimber barge operator (synthetic)\t400000\nC\tTimber barge operator (synthetic)\tLumber mill (synthetic)\t2500000\nBalances before and after settlement\nCommitment states, events and resources"
+  },
+  "mobileOverflow": false
+}

@@ -1,4 +1,8 @@
-# Phase 4A evidence register
+# Evidence register
+
+**Phase 4C (current mechanism):** see [phase4c/README.md](phase4c/README.md) for the revised contract `CBNTUFDAZR2KJXE7Q4PNDZ7GI2GRPOLY6O2VECC5V6JRV6PLGV3KOJDS`, test results, testnet transactions and the browser walkthrough. The Phase 4A register below is kept as history; its role and threshold conditions were replaced after the Phase 4B review.
+
+## Phase 4A
 
 Evidence distinguishes deterministic local tests, contract unit tests, and confirmed Stellar Testnet transactions. The earlier mechanism archive was absent from the initially empty repository; this implementation is clean-room and does not claim to reproduce the earlier eight tests or reported 250-case experiment.
 

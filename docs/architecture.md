@@ -1,5 +1,7 @@
 # Phase 4A architecture and assumptions
 
+> **Superseded in Phase 4C.** The current design is in [mechanism.md](mechanism.md) and the review responses in [security-remediation.md](security-remediation.md). This page describes the Phase 4A contract `CAAHSPF5…DQV3I` and is kept as history.
+
 ## Commitment semantics
 
 A commitment is an immutable promise to transfer one positive integer amount of one asset to one beneficiary if its conditions pass before expiry. Registration requires the owner to authorize escrow. Status is one-way: `Escrowed → Settled` or `Escrowed → Refunded`. A refunded or settled ID is never reusable.
