@@ -1,4 +1,6 @@
-# Stellar Testnet settlement evidence
+# Stellar Testnet settlement evidence (Phase 4A, historical)
+
+> Historical record for the Phase 4A contract `CAAHSPF5…DQV3I`, preserved unchanged except for the stroops-to-XLM corrections marked below. Phase 4C evidence is in [phase4c/](phase4c/README.md).
 
 Network: Stellar Testnet only. All participants below are generated synthetic identities; no external participant took part. The asset is native XLM represented by its Stellar Asset Contract (SAC). Ripple's displayed `unit` is 100,000 stroops (0.01 XLM).
 
@@ -11,7 +13,7 @@ The repo-managed setup uploaded optimized contract Wasm (10,285 bytes; SHA-256 `
 ## Path B: two extra commitments, lower added cost
 
 - Scenario: Estuary Dock; two blocked target commitments, Residents 60 units and Makers 40 units; target requires 109 units and the steward role.
-- Added commitments: Safety crew 4 units and Inspector 5 units. Four IDs were submitted together; total escrow settled was 10.9 XLM (10,900,000 stroops), of which 1.0 XLM (1,000,000 stroops) was the added amount.
+- Added commitments: Safety crew 4 units and Inspector 5 units. Four IDs were submitted together; total escrow settled was 1.09 XLM (10,900,000 stroops), of which 0.09 XLM (900,000 stroops) was the added amount. *(Corrected in Phase 4C: the original text said 10.9 XLM and 1.0 XLM / 1,000,000 stroops.)*
 - Registration tx hashes: `1379f4b49107192043c7739a52bbb2312964457a12a8647cc2a334117bd5c5e9`, `3baf4a22fd94430574e500ac3c549bfe9700f6023dece41cc8542b8dc105b775`, `c354603e897190b20df497d6b60409adecc24fc3650282bc29edc83ca4680dab`, `ec82713456faf6ffa73e3d03b8569ec4d646d707e3c57c05fdf1d98e1d0f494f`.
 - Settlement tx: [3ff5ad5a2212a2d9dcb7daf0b147878db84f9022004f97d57d1c10778ca1ed2b](https://stellar.expert/explorer/testnet/tx/3ff5ad5a2212a2d9dcb7daf0b147878db84f9022004f97d57d1c10778ca1ed2b), ledger 6,311,504, status SUCCESS.
 - Pre-settlement balances (stroops): Residents 99,994,000,000; Makers 99,996,000,000; Safety 99,999,600,000; Inspector 99,999,500,000; beneficiary 100,000,000,000; escrow contract 10,900,000.
@@ -21,7 +23,7 @@ The repo-managed setup uploaded optimized contract Wasm (10,285 bytes; SHA-256 `
 
 ## Path A: one extra commitment, one fewer participant
 
-- Added commitment: Steward 10 units. Three IDs were submitted together; total escrow settled was 11.0 XLM (11,000,000 stroops), of which 0.1 XLM (1,000,000 stroops) was the added amount.
+- Added commitment: Steward 10 units. Three IDs were submitted together; total escrow settled was 1.1 XLM (11,000,000 stroops), of which 0.1 XLM (1,000,000 stroops) was the added amount. *(Corrected in Phase 4C: the original text said 11.0 XLM.)*
 - Registration tx hashes: `7e3e71dd93278a96b503e817aa0b9b6d4e165e677802a6d61e1c8ee6f48489d7`, `fe3d4e05cf072c1f8deb984d97b32fef9f50967ea7198cb8c989720f5f32081e`, `4268bf6e66ddce38dc2ffd72fa10779c06f849332efef6a4a2b20a7291c5c3bf`.
 - Settlement tx: [e438e1b7dc1966616751d693ced80c374b0f9c41440cdec666fec766b9c7d9e3](https://stellar.expert/explorer/testnet/tx/e438e1b7dc1966616751d693ced80c374b0f9c41440cdec666fec766b9c7d9e3), ledger 6,311,531, status SUCCESS.
 - Pre-settlement balances (stroops): Residents 99,988,000,000; Makers 99,992,000,000; Steward 99,999,000,000; beneficiary 100,010,900,000; escrow contract 11,000,000.
