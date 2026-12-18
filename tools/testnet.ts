@@ -560,7 +560,9 @@ async function submitForgedConsent(ids: string[], owners: Identity[], forgedDige
         subInvocations: e.rootInvocation.subInvocations,
       }),
     } as any);
-    const who = byAddress.get(Address.fromScAddress(e.credentials.address.address).toString());
+    const cred = e.credentials.address ?? e.credentials.addressV2 ?? e.credentials.value;
+    if (!cred?.address) throw new Error(`Unexpected credentials shape: ${Object.keys(e.credentials ?? {}).join(",")} / ${e.credentials?.type}`);
+    const who = byAddress.get(Address.fromScAddress(cred.address).toString());
     if (!who) throw new Error("Simulation requested an unexpected signer.");
     signed.push(await authorizeEntry(forged as any, kp(who), validUntil, PASSPHRASE));
   }
@@ -584,7 +586,10 @@ async function qualify(): Promise<void> {
   const base: ExecutionConfig = { cVariant: "original", removed: [], amended: {} };
   await mkdir(EVIDENCE_DIR, { recursive: true });
   const results: Record<string, unknown> = {};
-  for (const letters of ["D", "EF"]) {
+  // Optional step filter, e.g. `qualify forged refund`; default runs every step.
+  const only = new Set(process.argv.slice(3));
+  const step = (name: string) => only.size === 0 || only.has(name);
+  for (const letters of step("paths") ? ["D", "EF"] : []) {
     console.log(`Qualifying path ${letters}…`);
     const p = await prepare(base, letters);
     const ev = await execute(p.runId, p.selected.coalition);
@@ -593,8 +598,8 @@ async function qualify(): Promise<void> {
     await writeFile(path.join(EVIDENCE_DIR, `path-${letters}.json`), JSON.stringify({ prepared: p, evidence: ev }, null, 2) + "\n");
   }
 
-  console.log("Qualifying rejection of an incompatible coalition {A, B, C, E}…");
-  {
+  if (step("incompatible")) {
+    console.log("Qualifying rejection of an incompatible coalition {A, B, C, E}…");
     const now = await ledgerTime();
     const nonce = BigInt(Date.now()) * 1_000n + 999n;
     const s = scenarioFor(base, nonce, now + EXPIRY_SECONDS);
@@ -617,8 +622,8 @@ async function qualify(): Promise<void> {
     await writeFile(path.join(EVIDENCE_DIR, "incompatible-ABCE.json"), JSON.stringify({ ...record, withdrawals }, null, 2) + "\n");
   }
 
-  console.log("Qualifying rejection of consent signed for different conditional terms…");
-  {
+  if (step("forged")) {
+    console.log("Qualifying rejection of consent signed for different conditional terms…");
     const now = await ledgerTime();
     const nonce = BigInt(Date.now()) * 1_000n + 997n;
     const s = scenarioFor(base, nonce, now + EXPIRY_SECONDS);
@@ -659,8 +664,8 @@ async function qualify(): Promise<void> {
     await writeFile(path.join(EVIDENCE_DIR, "forged-consent.json"), JSON.stringify(jsonSafe(record), null, 2) + "\n");
   }
 
-  console.log("Qualifying expiry refund…");
-  {
+  if (step("refund")) {
+    console.log("Qualifying expiry refund…");
     const now = await ledgerTime();
     const nonce = BigInt(Date.now()) * 1_000n + 998n;
     const s = scenarioFor(base, nonce, now + 60n);
