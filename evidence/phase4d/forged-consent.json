@@ -1,0 +1,109 @@
+{
+  "groupId": "51ba48b644fed8fc8bd80eb09d51e13e2ef927870e285439bacf621a8c65ec04",
+  "groupTransactionHash": "641993a92ab143a5baa01d48881ed39a6cd4f9c70cf907583623b993c78b2ee3",
+  "registrationHashes": {
+    "A": "c1dbdc74b2e5f6a339ec8abc1fcdad696e0b2029e2805a2f5fcdb71b7cf15ab1",
+    "B": "494eac6c331807c0abd1a74ee2ac67062fafdd1507f99c754b2d02fb5891e295",
+    "C": "61156f342ae9230ac46bde077cbc5bb90fa7da994594a737ee6e04ef011d7bee",
+    "D": "0dfba2d488ce7924e163f6706753c0c4b69305f56e4387d7a0c8d78e601db644"
+  },
+  "coalition": [
+    "84c4aaa1769f5c15fac4509408575e7fdf1587d03a6430d59b4e2943c4814380",
+    "854778503e76397438b2f8bb5e21c26f14e9f3dbad6a4c76ab39dfe3cf0f647b",
+    "aef4612f6faffa3781354a1cddc899d65c88f800c47d1f8a04dee6808c352479",
+    "c7dd9eb8ca491981f8a8eb4635d0fbbbc8f1cd83035c43484f92f963f004696a"
+  ],
+  "terms": {
+    "A": [
+      "#0 requires commitment 84c4aaa1769f5c15fac4509408575e7fdf1587d03a6430d59b4e2943c4814380 (B) (root)"
+    ],
+    "B": [
+      "#0 requires commitment c7dd9eb8ca491981f8a8eb4635d0fbbbc8f1cd83035c43484f92f963f004696a (C) (root)"
+    ],
+    "C": [
+      "#0 requires commitment 854778503e76397438b2f8bb5e21c26f14e9f3dbad6a4c76ab39dfe3cf0f647b (D)",
+      "#1 requires commitment 5bba20a895f3e9a79934987acf5d9cbdd36a997f14ffa3689dc58b36c1a13f11 (E)",
+      "#2 requires commitment 892ac2c0d5e3e15b4ba25ef6e37b81595a942f22080bee8b8eccb2bbd2954514 (F)",
+      "#3 all of #1, #2",
+      "#4 any of #0, #3 (root)"
+    ],
+    "D": [
+      "#0 requires commitment aef4612f6faffa3781354a1cddc899d65c88f800c47d1f8a04dee6808c352479 (A) (root)"
+    ]
+  },
+  "digests": {
+    "correct": "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f",
+    "contractView": "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f",
+    "wrongCondition": "3ac6e90264bf6221dd14cd3e6fd3c8786114cb8996b44abf49fce62a9c84a0a9",
+    "legacyV1": "b1534b3159333fb4fecf1b9fc366070697873b2c9a16c7c14ab024d6e2efddf5"
+  },
+  "attemptWrongCondition": {
+    "hash": "ebdecf356bee3e0f9ec5c6f95d64ee2ffaacfabcef4511da85c6f5a2d39640cf",
+    "status": "FAILED",
+    "hostError": "Error(Auth, scecInvalidAction)",
+    "signedDigests": [
+      "3ac6e90264bf6221dd14cd3e6fd3c8786114cb8996b44abf49fce62a9c84a0a9",
+      "3ac6e90264bf6221dd14cd3e6fd3c8786114cb8996b44abf49fce62a9c84a0a9",
+      "3ac6e90264bf6221dd14cd3e6fd3c8786114cb8996b44abf49fce62a9c84a0a9",
+      "3ac6e90264bf6221dd14cd3e6fd3c8786114cb8996b44abf49fce62a9c84a0a9"
+    ]
+  },
+  "attemptLegacyV1": {
+    "hash": "8509ff8fd1494478b6160fba3777dda0e3ba722507375de03ac1d4c01f543b1f",
+    "status": "FAILED",
+    "hostError": "Error(Auth, scecInvalidAction)",
+    "signedDigests": [
+      "b1534b3159333fb4fecf1b9fc366070697873b2c9a16c7c14ab024d6e2efddf5",
+      "b1534b3159333fb4fecf1b9fc366070697873b2c9a16c7c14ab024d6e2efddf5",
+      "b1534b3159333fb4fecf1b9fc366070697873b2c9a16c7c14ab024d6e2efddf5",
+      "b1534b3159333fb4fecf1b9fc366070697873b2c9a16c7c14ab024d6e2efddf5"
+    ]
+  },
+  "balancesBeforeStroops": {
+    "Residents' dock fund (synthetic)": "99984000000",
+    "Dock carpenter (synthetic)": "99994000000",
+    "Timber barge operator (synthetic)": "99998900000",
+    "Lumber mill (synthetic)": "100005000000",
+    "Fish cannery (synthetic)": "99997000000",
+    "Escrow contract": "22000000"
+  },
+  "balancesAfterForgedAttemptsStroops": {
+    "Residents' dock fund (synthetic)": "99984000000",
+    "Dock carpenter (synthetic)": "99994000000",
+    "Timber barge operator (synthetic)": "99998900000",
+    "Lumber mill (synthetic)": "100005000000",
+    "Fish cannery (synthetic)": "99997000000",
+    "Escrow contract": "22000000"
+  },
+  "statesAfterForgedAttempts": {
+    "A": "Escrowed",
+    "B": "Escrowed",
+    "C": "Escrowed",
+    "D": "Escrowed"
+  },
+  "correctSettlement": {
+    "hash": "8cbaf6aa50aa925827aade3647a764c959b3f881a2f34a59dbb146f3b80903fd",
+    "ledger": 6322340,
+    "returnValueStroops": "11000000",
+    "requestedInAuthEntries": [
+      "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f",
+      "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f",
+      "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f",
+      "0a6f89a362c02ff0980d459cb39159a5f36347cc829c6c82e370227fa175c88f"
+    ]
+  },
+  "balancesAfterCorrectSettlementStroops": {
+    "Residents' dock fund (synthetic)": "99984000000",
+    "Dock carpenter (synthetic)": "99998000000",
+    "Timber barge operator (synthetic)": "100003400000",
+    "Lumber mill (synthetic)": "100007500000",
+    "Fish cannery (synthetic)": "99997000000",
+    "Escrow contract": "11000000"
+  },
+  "statesAfterCorrectSettlement": {
+    "A": "Settled",
+    "B": "Settled",
+    "C": "Settled",
+    "D": "Settled"
+  }
+}

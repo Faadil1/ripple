@@ -1,0 +1,37 @@
+{
+  "groupId": "16b56f3754e92d10ee5bc4aa4093b6687956f8a0f3e8252639fe677dec14c291",
+  "groupTransactionHash": "e880c510a1ddb5a3d82002d78c696904ee5e283aa207807e2d6594c67dcfbf6c",
+  "commitmentId": "fc0e4de993b57f5f39f7473b1af845353012b237d914324e7b84f0cf5173e7b6",
+  "registrationHash": "0eb8aa78959fab27327f0f34dc5d6aceb9bd2d840ce46ed5815f53c8194d2e9c",
+  "expiresAt": "1797635425",
+  "earlyRefundByNonOwner": "Transaction requires signatures from GC7TH3BL6KKKUJZECSLIDBAOLI3KR256QG4MVUEPFLG4YJSDRKIBZZDP. See `needsNonInvokerSigningBy` for details.",
+  "refundHash": "24b39326275682735cdb3a7baff8e251f6b2173a264a3a984f5d343305d0468b",
+  "ledger": 6322356,
+  "ownerWhileEscrowedStroops": "99996000000",
+  "ownerAfterRefundStroops": "99997000000",
+  "state": "Refunded",
+  "events": [
+    {
+      "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "topics": [
+        "transfer",
+        "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+        "GC7TH3BL6KKKUJZECSLIDBAOLI3KR256QG4MVUEPFLG4YJSDRKIBZZDP",
+        "native"
+      ],
+      "data": "1000000"
+    },
+    {
+      "contract": "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+      "topics": [
+        "commitment_refunded",
+        "fc0e4de993b57f5f39f7473b1af845353012b237d914324e7b84f0cf5173e7b6",
+        "GC7TH3BL6KKKUJZECSLIDBAOLI3KR256QG4MVUEPFLG4YJSDRKIBZZDP"
+      ],
+      "data": {
+        "amount": "1000000",
+        "withdrawn": false
+      }
+    }
+  ]
+}

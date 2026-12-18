@@ -1,0 +1,276 @@
+{
+  "prepared": {
+    "runId": "ab4b48b0610048623f69d68a",
+    "groupId": "7a27426b3bffdae6a33b8aa71ce1198e0153cca6c1312720b7edaaf801965824",
+    "expiresAt": "1797721550",
+    "ledgerTime": "1797635150",
+    "proposals": [
+      {
+        "letters": "D",
+        "coalition": [
+          "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+          "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+          "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+          "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344"
+        ]
+      },
+      {
+        "letters": "EF",
+        "coalition": [
+          "0d8bb6a8e2dcd863214201563ef6677fc57c7cfa0c8bb8a09a335c20b5813efe",
+          "23741f3f27380eb058b2eeb95ebd866de9c4eb93c5dc67cfd3419a209a8aa2e8",
+          "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+          "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+          "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344"
+        ]
+      }
+    ],
+    "selected": {
+      "letters": "D",
+      "coalition": [
+        "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+        "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+        "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+        "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344"
+      ],
+      "digest": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+      "digestVersion": "ripple_settle_v2",
+      "members": [
+        {
+          "letter": "D",
+          "id": "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+          "owner": "GC7TH3BL6KKKUJZECSLIDBAOLI3KR256QG4MVUEPFLG4YJSDRKIBZZDP",
+          "beneficiary": "GD7RBRZEW3VO7LOFFGCFVITJYJVY3V3KNZPJ3XVBT5PHGJGAHUS7G56F",
+          "amountStroops": "1000000",
+          "status": "hypothetical",
+          "condition": "A",
+          "conditionTerms": [
+            "#0 requires commitment 80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53 (A) (root)"
+          ]
+        },
+        {
+          "letter": "C",
+          "id": "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+          "owner": "GD7RBRZEW3VO7LOFFGCFVITJYJVY3V3KNZPJ3XVBT5PHGJGAHUS7G56F",
+          "beneficiary": "GCGXEQNY5BRK32QN7WJ6A5TKBLKR2FN3FUROOR52X6SJI7ASLSS5X3JI",
+          "amountStroops": "2500000",
+          "status": "escrowed",
+          "condition": "D OR (E AND F)",
+          "conditionTerms": [
+            "#0 requires commitment 11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19 (D)",
+            "#1 requires commitment 23741f3f27380eb058b2eeb95ebd866de9c4eb93c5dc67cfd3419a209a8aa2e8 (E)",
+            "#2 requires commitment 0d8bb6a8e2dcd863214201563ef6677fc57c7cfa0c8bb8a09a335c20b5813efe (F)",
+            "#3 all of #1, #2",
+            "#4 any of #0, #3 (root)"
+          ]
+        },
+        {
+          "letter": "A",
+          "id": "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+          "owner": "GA5OHDKOEKWYWBZH7MPXTMDQVPSEOQRG3X6TBHRABL52VZPT7QRNIBMR",
+          "beneficiary": "GDBOPDI72KQ63FS2DKKYADZA5DPRONB3LI2QY3XP37VDKUKF5BVLKLNA",
+          "amountStroops": "4000000",
+          "status": "escrowed",
+          "condition": "B",
+          "conditionTerms": [
+            "#0 requires commitment d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344 (B) (root)"
+          ]
+        },
+        {
+          "letter": "B",
+          "id": "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344",
+          "owner": "GDBOPDI72KQ63FS2DKKYADZA5DPRONB3LI2QY3XP37VDKUKF5BVLKLNA",
+          "beneficiary": "GD7RBRZEW3VO7LOFFGCFVITJYJVY3V3KNZPJ3XVBT5PHGJGAHUS7G56F",
+          "amountStroops": "3500000",
+          "status": "escrowed",
+          "condition": "C",
+          "conditionTerms": [
+            "#0 requires commitment 5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621 (C) (root)"
+          ]
+        }
+      ]
+    }
+  },
+  "evidence": {
+    "network": "Stellar Testnet",
+    "localSimulation": false,
+    "contractId": "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+    "runId": "ab4b48b0610048623f69d68a",
+    "letters": "D",
+    "coalition": [
+      "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+      "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+      "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+      "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344"
+    ],
+    "digest": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+    "digestCheck": {
+      "prepared": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+      "fromRegisteredTerms": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+      "contractView": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+      "requestedInAuthEntries": [
+        "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+        "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+        "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+        "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46"
+      ]
+    },
+    "groupId": "7a27426b3bffdae6a33b8aa71ce1198e0153cca6c1312720b7edaaf801965824",
+    "groupTransactionHash": "4de5188d62adcd613187ee1d30a12fdf470bd2d4b8718ee8690ed6387714489c",
+    "registrationHashes": {
+      "A": "fc5a51e8546f4406a207cece95801a57951b2ae0c32f01f3c8195e032fcc85e4",
+      "B": "34c37ac79cd460523e8f7899e4264a5283d12b0f9aeb3d6550a36715a5a4719f",
+      "C": "ce49da3f452629ca5e4ea58fc3480953766b0be44b406617237523d5a8ce5bf7",
+      "D": "44bdeecfe1ae7aed0285782d0c2f5744b684c68da7685bce1dfe2cd7dc90a4d4"
+    },
+    "settlementHash": "a6313063ab073b8cda89b3752e7a42ff1cb5abb0b1e5af4184d4b2b44e834aaf",
+    "settlementUrl": "https://stellar.expert/explorer/testnet/tx/a6313063ab073b8cda89b3752e7a42ff1cb5abb0b1e5af4184d4b2b44e834aaf",
+    "ledger": 6322306,
+    "returnValueStroops": "11000000",
+    "transfers": [
+      {
+        "letter": "D",
+        "id": "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+        "from": "Fish cannery (synthetic)",
+        "to": "Timber barge operator (synthetic)",
+        "amountStroops": "1000000"
+      },
+      {
+        "letter": "C",
+        "id": "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+        "from": "Timber barge operator (synthetic)",
+        "to": "Lumber mill (synthetic)",
+        "amountStroops": "2500000"
+      },
+      {
+        "letter": "A",
+        "id": "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+        "from": "Residents' dock fund (synthetic)",
+        "to": "Dock carpenter (synthetic)",
+        "amountStroops": "4000000"
+      },
+      {
+        "letter": "B",
+        "id": "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344",
+        "from": "Dock carpenter (synthetic)",
+        "to": "Timber barge operator (synthetic)",
+        "amountStroops": "3500000"
+      }
+    ],
+    "balancesBeforeSettlementStroops": {
+      "Residents' dock fund (synthetic)": "99996000000",
+      "Dock carpenter (synthetic)": "99996500000",
+      "Timber barge operator (synthetic)": "99997500000",
+      "Lumber mill (synthetic)": "100000000000",
+      "Fish cannery (synthetic)": "99999000000",
+      "Fish market (synthetic)": "100000000000",
+      "Oyster farm (synthetic)": "100000000000",
+      "Escrow contract": "11000000"
+    },
+    "balancesAfterStroops": {
+      "Residents' dock fund (synthetic)": "99996000000",
+      "Dock carpenter (synthetic)": "100000500000",
+      "Timber barge operator (synthetic)": "100002000000",
+      "Lumber mill (synthetic)": "100002500000",
+      "Fish cannery (synthetic)": "99999000000",
+      "Fish market (synthetic)": "100000000000",
+      "Oyster farm (synthetic)": "100000000000",
+      "Escrow contract": "0"
+    },
+    "statesAfter": {
+      "D": "Settled",
+      "C": "Settled",
+      "A": "Settled",
+      "B": "Settled"
+    },
+    "events": [
+      {
+        "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "topics": [
+          "transfer",
+          "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+          "GD7RBRZEW3VO7LOFFGCFVITJYJVY3V3KNZPJ3XVBT5PHGJGAHUS7G56F",
+          "native"
+        ],
+        "data": "1000000"
+      },
+      {
+        "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "topics": [
+          "transfer",
+          "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+          "GCGXEQNY5BRK32QN7WJ6A5TKBLKR2FN3FUROOR52X6SJI7ASLSS5X3JI",
+          "native"
+        ],
+        "data": "2500000"
+      },
+      {
+        "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "topics": [
+          "transfer",
+          "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+          "GDBOPDI72KQ63FS2DKKYADZA5DPRONB3LI2QY3XP37VDKUKF5BVLKLNA",
+          "native"
+        ],
+        "data": "4000000"
+      },
+      {
+        "contract": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "topics": [
+          "transfer",
+          "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+          "GD7RBRZEW3VO7LOFFGCFVITJYJVY3V3KNZPJ3XVBT5PHGJGAHUS7G56F",
+          "native"
+        ],
+        "data": "3500000"
+      },
+      {
+        "contract": "CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7",
+        "topics": [
+          "coalition_settled",
+          "7a27426b3bffdae6a33b8aa71ce1198e0153cca6c1312720b7edaaf801965824"
+        ],
+        "data": {
+          "digest": "926db9253126b1e067e365b463259986a92d9c3a734d4d9f0da13a232e186f46",
+          "ids": [
+            "11c6fe45aa4fdd725897d7ded6a533b22a413d356fb3ab7df61f7244e1b81f19",
+            "5610377fffe282dc6ee71132860ab77a4c9f67d8868e0df3105ae32c211a5621",
+            "80d3a3b834e0650eaf40974cf80385765cf261ff0840973c39b0ae84161a2c53",
+            "d8daa2303200f9448b5a8bdc2205a309f9697d9a5486cdc8301254c903719344"
+          ],
+          "total": "11000000"
+        }
+      }
+    ],
+    "resources": {
+      "declared": {
+        "instructions": 6645299,
+        "diskReadBytes": 720,
+        "writeBytes": 3872
+      },
+      "resourceFeeStroops": "2904455",
+      "feeChargedStroops": "38286",
+      "coreMetrics": {
+        "read_entry": "17",
+        "write_entry": "12",
+        "ledger_read_byte": "460",
+        "ledger_write_byte": "3716",
+        "read_key_byte": "200",
+        "write_key_byte": "0",
+        "read_data_byte": "460",
+        "write_data_byte": "3716",
+        "read_code_byte": "0",
+        "write_code_byte": "0",
+        "emit_event": "5",
+        "emit_event_byte": "1180",
+        "cpu_insn": "6177809",
+        "mem_byte": "1524383",
+        "invoke_time_nsecs": "2269772",
+        "max_rw_key_byte": "116",
+        "max_rw_data_byte": "908",
+        "max_rw_code_byte": "0",
+        "max_emit_event_byte": "408"
+      }
+    }
+  }
+}

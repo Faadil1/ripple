@@ -1,6 +1,8 @@
 # Evidence register
 
-**Phase 4C (current mechanism):** see [phase4c/README.md](phase4c/README.md) for the revised contract `CBNTUFDAZR2KJXE7Q4PNDZ7GI2GRPOLY6O2VECC5V6JRV6PLGV3KOJDS`, test results, testnet transactions and the browser walkthrough. The Phase 4A register below is kept as history; its role and threshold conditions were replaced after the Phase 4B review.
+**Phase 4D (current deployment, consent integrity):** see [phase4d/README.md](phase4d/README.md) for contract `CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7`.
+
+**Phase 4C (mechanism revision):** see [phase4c/README.md](phase4c/README.md) for the revised contract `CBNTUFDAZR2KJXE7Q4PNDZ7GI2GRPOLY6O2VECC5V6JRV6PLGV3KOJDS`, test results, testnet transactions and the browser walkthrough. The Phase 4A register below is kept as history; its role and threshold conditions were replaced after the Phase 4B review.
 
 ## Phase 4A
 
