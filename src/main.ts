@@ -1,177 +1,255 @@
-import { evaluateCoalition, findUnlockPaths } from "./mechanism";
-import { NOW, scenarios } from "./scenarios";
+import { discover, explainBlocked, describeCondition, effectiveStatus, poolOf, type CoalitionProposal } from "./core/mechanism";
+import { buildScenario, placeholderIdentities, C_VARIANTS, PARTY_LABELS, type Letter, type Role } from "./core/scenario";
+import type { ExecutionConfig, PreparedRun, ExecutionEvidence, ServiceStatus } from "./api-types";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
-let activeId = "estuary";
-let chosenPath = 0;
-let selectedPath: number | null = null;
-let testnetConfigured = false;
-let chainStatusText = "";
-let latestEvidence: Evidence | null = null;
-let localScenario = structuredClone(scenarios[activeId]);
+const SIM_NOW = 1_000n;
+const SIM_EXPIRY = SIM_NOW + 86_400n;
+const identities = placeholderIdentities();
+const EXISTING: Letter[] = ["A", "B", "C"];
 
-interface Evidence {
-  path?: string;
-  contractId?: string;
-  settlementTransactionHash?: string;
-  settlementTransactionUrl?: string;
-  ledger?: number;
-  settledStroops?: string;
-  preSettlementBalancesStroops?: Record<string, string>;
-  postSettlementBalancesStroops?: Record<string, string>;
-  events?: Array<{ name: string; data: unknown }>;
-  [key: string]: unknown;
+const state = {
+  config: { cVariant: "original", removed: [] as Letter[], amended: {} as Partial<Record<Letter, number>> } as ExecutionConfig,
+  selected: null as string | null, // letters of the selected proposal's additions, e.g. "EF"
+  service: null as ServiceStatus | null,
+  serviceError: "",
+  prepared: null as PreparedRun | null,
+  evidence: null as ExecutionEvidence | null,
+  busy: "",
+  error: "",
+};
+
+function h(value: unknown): string {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
-function h(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+function compute() {
+  const specs = buildScenario({ identities, groupNonce: 1n, expiresAt: SIM_EXPIRY }).specs.map((s) =>
+    s.letter === "C" ? { ...s, requires: C_VARIANTS[state.config.cVariant].spec } : s);
+  const amended = Object.fromEntries(Object.entries(state.config.amended).map(([k, v]) => [k, BigInt(v!)])) as Partial<Record<Letter, bigint>>;
+  const scenario = buildScenario({ identities, groupNonce: 1n, expiresAt: SIM_EXPIRY, specs, removed: new Set(state.config.removed), amendedUnits: amended });
+  const pool = poolOf(scenario.commitments);
+  const targets = EXISTING.filter((l) => !state.config.removed.includes(l)).map((l) => scenario.idOf[l]);
+  const t0 = performance.now();
+  const result = discover(pool, targets, SIM_NOW);
+  const ms = performance.now() - t0;
+  const letter = (id: string) => scenario.letterOf.get(id) ?? `?${id.slice(0, 6)}`;
+  const blocked = explainBlocked(pool, targets, letter);
+  return { scenario, pool, targets, result, ms, letter, blocked };
 }
 
-function paths() {
-  const found = findUnlockPaths(localScenario.commitments, localScenario.targetIds, NOW);
-  // Keep the named Estuary alternatives stable for the judging script:
-  // Path A is the one-person (10 unit) route; Path B is the two-person (9 unit) route.
-  if (activeId === "estuary") return found.sort((a, b) => a.additionalParticipants - b.additionalParticipants || a.addedAmount - b.addedAmount);
-  return found;
-}
-
-function setScenario(id: string) {
-  activeId = id;
-  localScenario = structuredClone(scenarios[id]);
-  chosenPath = 0;
-  selectedPath = null;
-  latestEvidence = null;
-  render();
-}
-
-function renderEvidence(evidence: Evidence): string {
-  const hash = String(evidence.settlementTransactionHash ?? "");
-  const url = String(evidence.settlementTransactionUrl ?? "#");
-  const eventList = Array.isArray(evidence.events) ? evidence.events : [];
-  return `<div class="evidence-card"><span class="eyebrow">VERIFIED TESTNET SETTLEMENT · PATH ${h(String(evidence.path ?? ""))}</span><p><b>Transaction</b> <a href="${h(url)}" target="_blank" rel="noreferrer">${h(hash.slice(0, 18))}… ↗</a></p><p><b>Contract</b> <span class="evidence-value">${h(String(evidence.contractId ?? ""))}</span></p><p><b>Ledger</b> ${h(String(evidence.ledger ?? ""))} · <b>Settled</b> ${h(String(evidence.settledStroops ?? ""))} stroops</p><details><summary>Balances and contract events</summary><pre>${h(JSON.stringify({ before: evidence.preSettlementBalancesStroops, after: evidence.postSettlementBalancesStroops, events: eventList }, null, 2))}</pre></details></div>`;
-}
+const lettersOf = (ids: string[], letter: (id: string) => string) => ids.map(letter).sort().join("");
+const party = (role: Role) => PARTY_LABELS[role].replace(" (synthetic)", "");
+const units = (x: bigint) => `${x}`;
 
 function render() {
-  const options = Object.keys(scenarios).map((id) => `<option value="${h(id)}" ${id === activeId ? "selected" : ""}>${h(scenarios[id].title)}</option>`).join("");
-  const candidates = paths();
-  const current = candidates[chosenPath];
-  const targetSet = new Set(localScenario.targetIds);
-  const commitments = localScenario.commitments.map((c) => {
-    const target = targetSet.has(c.id);
-    const included = current && (target || current.addedCommitmentIds.includes(c.id));
-    return `<article class="commitment ${target ? "anchor" : "option"} ${included ? "included" : ""}">
-      <div class="commit-top"><span class="pill">${target ? "BLOCKED COMMITMENT" : "OPTIONAL COMMITMENT"}</span><span class="amount">${c.amount}<small> units</small></span></div>
-      <h3>${h(c.participantLabel)}</h3>
-      <p>${target ? "Existing commitment" : `Adds ${h(c.roles.join(", "))} role`}</p>
-      <div class="commit-meta"><span>For ${h(c.beneficiary)}</span><span>${h(c.id)}</span></div>
-      ${included ? '<div class="included-mark">Included in this path</div>' : ""}
+  const { scenario, result, ms, letter, blocked, targets } = compute();
+  const proposals: CoalitionProposal[] = result.status === "ok" ? result.proposals : [];
+  if (state.selected && !proposals.some((p) => lettersOf(p.additions, letter) === state.selected)) {
+    state.selected = null;
+    state.prepared = null;
+  }
+  const selected = proposals.find((p) => lettersOf(p.additions, letter) === state.selected) ?? null;
+  const selectedLetters = new Set(selected ? selected.coalition.map(letter) : []);
+  const live = Boolean(state.service?.configured);
+
+  const cards = scenario.specs.map((spec) => {
+    const removed = state.config.removed.includes(spec.letter);
+    const c = scenario.commitments.find((x) => scenario.letterOf.get(x.id) === spec.letter);
+    const status = c ? effectiveStatus(c, SIM_NOW) : "removed";
+    const amount = c ? c.amount : spec.units;
+    const cond = c ? describeCondition(c.condition, letter) : "";
+    const amendedNote = c && state.config.amended[spec.letter] !== undefined
+      ? `<p class="warn">Terms changed, so this commitment has a new ID. References to the original ${spec.letter} no longer match it.</p>` : "";
+    const controls = [
+      spec.letter === "C" ? `<label class="mini">Condition <select data-cvariant>${Object.entries(C_VARIANTS).map(([k, v]) => `<option value="${k}" ${k === state.config.cVariant ? "selected" : ""}>${h(v.label)}</option>`).join("")}</select></label>` : "",
+      `<button class="mini-button" data-toggle="${spec.letter}">${removed ? "Restore" : spec.status === "escrowed" ? "Withdraw" : "Remove"}</button>`,
+      !removed && spec.status !== "escrowed" ? `<label class="mini">Amount <input type="number" min="1" max="99" step="1" value="${amount}" data-amend="${spec.letter}"></label>` : "",
+    ].join("");
+    return `<article class="commitment ${spec.status === "escrowed" ? "anchor" : "option"} ${selectedLetters.has(spec.letter) ? "included" : ""} ${removed ? "removed" : ""}">
+      <div class="commit-top"><span class="letter">${spec.letter}</span><span class="pill status-${h(status)}">${h(status === "escrowed" ? "EXISTING · ESCROWED" : status === "hypothetical" ? "HYPOTHETICAL" : String(status).toUpperCase())}</span><span class="amount">${amount}<small> units</small></span></div>
+      <h3>${h(party(spec.owner))} → ${h(party(spec.beneficiary))}</h3>
+      <p class="requires"><b>Requires:</b> ${removed ? "—" : h(cond)}</p>
+      <p class="why">${h(spec.why)}</p>
+      ${amendedNote}
+      <div class="commit-meta"><span>${c ? `ID ${h(c.id.slice(0, 10))}…` : "not in pool"}</span>${selectedLetters.has(spec.letter) ? '<span class="included-mark">in selected coalition</span>' : ""}</div>
+      <div class="controls">${controls}</div>
     </article>`;
   }).join("");
-  const pathCards = candidates.length ? candidates.map((path, index) => `
-    <button class="path-card ${index === chosenPath ? "selected" : ""}" data-path="${index}" type="button">
-      <span class="path-kicker">PATH ${String.fromCharCode(65 + index)}${activeId === "estuary" ? (index === 0 ? " · FEWER PARTICIPANTS" : " · LOWER ADDED COST") : ""}</span>
-      <strong>${path.addedCommitmentIds.length} additional commitment${path.addedCommitmentIds.length === 1 ? "" : "s"}</strong>
-      <span>${path.addedAmount} units added · ${path.additionalParticipants} additional participant${path.additionalParticipants === 1 ? "" : "s"}</span>
-      <span>${path.unlockedAmount} units of existing commitments become executable</span>
-    </button>`).join("") : `<div class="empty">No eligible path remains. Reset the scenario to explore again.</div>`;
 
-  const outcome = current ? evaluateCoalition(localScenario.commitments.filter((c) => targetSet.has(c.id) || current.addedCommitmentIds.includes(c.id)), NOW) : null;
-  const conditions = localScenario.commitments.filter((c) => targetSet.has(c.id)).map((c) => c.conditions);
-  const threshold = Math.max(...conditions.map((condition) => "minAmount" in condition ? condition.minAmount : 0));
-  const neededRoles = [...new Set(conditions.flatMap((condition) => "requiredRoles" in condition ? condition.requiredRoles : []))];
-  const roleStatus = neededRoles.map((role) => `<span class="condition-chip ${outcome?.rolesPresent.includes(role) ? "met" : "waiting"}">${outcome?.rolesPresent.includes(role) ? "✓" : "○"} ${h(role)} role</span>`).join("");
-  const selectedStatus = testnetConfigured
-    ? "Synthetic keys remain on the local server. This page displays only public transaction evidence."
-    : "Local simulation only. It has not submitted a Stellar transaction.";
-  const stateHeading = latestEvidence ? "Settlement confirmed on Stellar Testnet" : testnetConfigured ? "Stellar Testnet service is ready" : "On-chain judging setup is not configured";
-  const stateIcon = latestEvidence ? "✓" : "⏳";
-  const canExecute = selectedPath !== null && activeId === "estuary" && testnetConfigured && !latestEvidence;
-  const detail = latestEvidence ? renderEvidence(latestEvidence) : activeId !== "estuary" ? "Only the Estuary Dock scenario is currently wired to testnet execution. This scenario remains a local simulation." : "";
+  const blockedIds = new Set(blocked.map((b) => b.id));
+  const why = targets.length === 0 ? `<li>No existing commitments remain.</li>` : targets.map((id) => {
+    const c = scenario.commitments.find((x) => x.id === id)!;
+    const b = blocked.find((x) => x.id === id);
+    const missing = b ? b.unmet.map((u) => u.replace(/^needs (\S+) in the same settlement$/, "$1")).join(", ") : "";
+    return `<li class="${blockedIds.has(id) ? "unmet" : "met"}"><b>${h(letter(id))}</b> requires ${h(describeCondition(c.condition, letter))}: ${b ? `not satisfied by the existing commitments (missing ${h(missing)})` : "satisfied within the existing commitments"}</li>`;
+  }).join("") + (blocked.length ? `<li class="summary">A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.</li>` : `<li class="summary">The existing commitments can settle on their own.</li>`);
+
+  const discoveryInfo = result.status === "ok"
+    ? `Searched ${result.subsetsEvaluated} combinations of ${result.candidatesConsidered} candidate commitments in ${ms.toFixed(1)} ms. ${h(result.bounds)}`
+    : result.status === "bound_exceeded" ? `Pool exceeds the declared search bound. ${h(result.bounds)}` : h(result.reason);
+
+  const pathCards = proposals.length ? proposals.map((p, i) => {
+    const key = lettersOf(p.additions, letter);
+    const payers = Object.entries(p.additionalByOwner).map(([o, v]) => `${party(scenario.roleOf.get(o)!)} ${v}`).join(", ");
+    const receipts = Object.entries(p.receiptsByRecipient).map(([r, v]) => `${party(scenario.roleOf.get(r)!)} ${v}`).join(" · ");
+    return `<button class="path-card ${state.selected === key ? "selected" : ""}" data-path="${key}" type="button">
+      <span class="path-kicker">PATH ${i + 1} · ADD ${key.split("").join(" + ")}</span>
+      <strong>${p.additions.length} additional commitment${p.additions.length === 1 ? "" : "s"} · ${units(p.additionalAmount)} additional units</strong>
+      <span>Paid by the joiners: ${h(payers)}</span>
+      <span>${units(p.unlockedExisting)} existing units unlocked · ${units(p.totalExecutable)} total executable</span>
+      <span class="receipts">Receipts: ${h(receipts)}</span>
+      <span class="ids">Settles ${p.coalition.map(letter).sort().join(", ")} in one transaction · ${p.signers.length} signatures</span>
+    </button>`;
+  }).join("") : `<div class="empty">No combination of the available commitments can unlock the existing ones. Restore a commitment or change C's condition.</div>`;
+
+  const badge = live
+    ? `<span class="mode-badge live"><i></i> STELLAR TESTNET · SERVICE CONNECTED</span>`
+    : `<span class="mode-badge sim"><i></i> LOCAL SIMULATION</span>`;
 
   app.innerHTML = `
-    <header class="topbar"><a class="wordmark" href="#" aria-label="Ripple home"><span class="ripple-mark">r</span> ripple</a><span class="testnet-badge"><i></i> TESTNET EXPERIENCE</span></header>
+    <header class="topbar"><a class="wordmark" href="#" aria-label="Ripple home"><span class="ripple-mark">r</span> ripple</a>${badge}</header>
     <main>
       <section class="hero">
-        <div class="hero-copy"><p class="eyebrow">COORDINATION MECHANISM · PHASE 4A</p><h1>See what could<br><em>move together.</em></h1><p class="hero-lede">Some commitments are waiting on each other. Explore the smallest ways they could unlock, and compare what each path asks of the group.</p></div>
-        <div class="scenario-picker"><label for="scenario">SCENARIO</label><select id="scenario">${options}</select><button class="text-button" id="reset">↻ Reset scenario</button></div>
+        <div class="hero-copy"><p class="eyebrow">INTERDEPENDENT COMMITMENTS · PHASE 4C</p><h1>Find the deals that<br><em>only work together.</em></h1>
+        <p class="hero-lede">Each party below will pay a different party, but only if specific other payments happen too. Nobody can move first. Ripple searches for the combinations that make every condition true at once, and the Soroban contract settles them in one atomic transaction or not at all.</p></div>
+        <div class="scenario-picker"><label>SCENARIO</label><div class="scenario-name">Hidden Cooperation / 001</div><button class="text-button" id="reset">↻ Reset all edits</button></div>
       </section>
 
-      <section class="scenario-intro"><div><span class="scenario-index">01 / SYNTHETIC SCENARIO</span><h2>${h(localScenario.title)}</h2><p>${h(localScenario.description)}</p></div><div class="synthetic-stamp"><span>✳</span> ALL PARTICIPANTS<br>ARE SYNTHETIC</div></section>
+      <section class="scenario-intro"><div><span class="scenario-index">A RING OF PAYMENTS ACROSS THREE BENEFICIARIES</span><h2>Rebuild the dock</h2><p>A, B and C are already escrowed but blocked: A needs B, B needs C, and C needs a paid return trip for the barge. D, E and F are hypothetical offers that would each pay the barge, but only if A happens. Edit the commitments and watch the search recompute.</p></div><div class="synthetic-stamp"><span>✳</span> ALL PARTIES ARE SYNTHETIC<br>NO REAL FUNDS</div></section>
+
+      <section class="why-blocked"><span class="eyebrow">1 · WHY THE EXISTING COMMITMENTS ARE BLOCKED</span><ul>${why}</ul></section>
 
       <section class="workspace">
-        <div class="commitments-panel"><div class="section-heading"><div><span class="eyebrow">THE COMMITMENTS</span><h2>What’s on the table</h2></div><span class="count">${localScenario.commitments.length} commitments</span></div><div class="commitment-grid">${commitments}</div></div>
-        <aside class="path-panel"><div class="section-heading"><div><span class="eyebrow">THE DISCOVERY</span><h2>Ways to unlock</h2></div><span class="discovery-dot">● LIVE SEARCH</span></div><p class="panel-intro">Each path satisfies the anchor conditions. Paths are inclusion-minimal within this scenario’s bounded search.</p>
+        <div class="commitments-panel"><div class="section-heading"><div><span class="eyebrow">2 · THE COMMITMENTS (EDITABLE)</span><h2>Who pays whom, on what condition</h2></div><span class="count">${scenario.commitments.length} in pool</span></div><div class="commitment-grid">${cards}</div></div>
+        <aside class="path-panel"><div class="section-heading"><div><span class="eyebrow">3 · DISCOVERY</span><h2>Ways to unlock A, B, C</h2></div><span class="discovery-dot">● RECOMPUTED ON EVERY EDIT</span></div>
+          <p class="panel-intro">Every path below is inclusion-minimal: remove any added commitment and some condition fails. Paths are ordered by number of additions, then additional units. That order is not a recommendation; each participant chooses by signing one exact coalition.</p>
           <div class="paths">${pathCards}</div>
-          <div class="conditions"><span class="eyebrow">CONDITIONS ${outcome?.feasible ? "SATISFIED" : "WAITING"}</span><div class="condition-row"><span class="condition-chip ${outcome && outcome.totalAmount >= threshold ? "met" : "waiting"}">${outcome && outcome.totalAmount >= threshold ? "✓" : "○"} ${threshold} units total needed · ${outcome?.totalAmount ?? 0} units in path</span>${roleStatus}</div></div>
-          <button class="primary-button" id="choose" ${current ? "" : "disabled"}>Select path ${String.fromCharCode(65 + chosenPath)} <span>→</span></button>
-          <p class="button-note">Selection creates a proposal. Funds remain where they are.</p>
+          <p class="bounds">${discoveryInfo}</p>
+          <p class="note">“Units unlocked” is the gross value of payments that can now execute. It is not profit or value created.</p>
         </aside>
       </section>
 
-      <section class="execution" id="execution"><div class="execution-copy"><span class="eyebrow">NEXT · TESTNET SETTLEMENT</span><h2>Turn a proposal into proof.</h2><p>Discovery only suggests a coalition. The Soroban contract independently checks every escrow, condition and expiry before it transfers anything.</p><div class="execution-state" id="execution-state"><span class="state-icon">${stateIcon}</span><div><strong>${h(stateHeading)}</strong><span>${h(selectedStatus)}</span></div></div></div><div class="execution-steps"><div><b>01</b><span>Isolated testnet identities</span><small>Created for synthetic participants</small></div><div><b>02</b><span>Escrow & contract check</span><small>One atomic Soroban settlement</small></div><div><b>03</b><span>Verify ledger evidence</span><small>Hash, events & balances</small></div><button class="secondary-button" id="execute-testnet" type="button" ${canExecute ? "" : "disabled"}>Execute selected path on Testnet <span>↗</span></button><button class="link-button" id="check-chain" type="button">Check testnet setup</button><div class="chain-result" id="chain-result" aria-live="polite">${h(chainStatusText)}</div><div class="evidence-result" id="evidence-result" aria-live="polite">${detail}</div></div></section>
+      <section class="execution" id="execution">
+        <div class="execution-copy"><span class="eyebrow">4 · SETTLE THE EXACT COALITION</span><h2>Turn a discovered path into one atomic transaction.</h2>
+        <p>The contract re-checks every condition itself. It settles only if every owner in the coalition has signed that exact list of commitment IDs, so nobody can settle a coalition a participant did not choose.</p>
+        ${executionState(live, selected, letter)}</div>
+        <div class="execution-steps">${executionSteps(live, selected)}</div>
+      </section>
+      ${state.evidence ? evidenceView(state.evidence) : ""}
 
-      <section class="explainer"><div><span class="eyebrow">WHY RIPPLE EXISTS</span><h2>Coordination can be<br>more than a threshold.</h2></div><p>Ordinary pooled funding asks whether one target has enough. Ripple asks which conditional commitments can become executable together — and which alternate combinations can unlock them when the obvious route is stuck.</p></section>
+      <section class="explainer"><div><span class="eyebrow">WHAT THIS ENABLES</span><h2>Beyond conditional<br>crowdfunding.</h2></div><p>A crowdfunding pledge waits for one total. Here every commitment names the specific other commitments it depends on, each pays a different beneficiary, and dependencies can loop. Ripple finds which offers close the loop, and the escrow contract makes the whole loop happen in one Stellar transaction or not at all.</p></section>
     </main>
-    <footer><span>RIPPLE · UNCHARTED LABS</span><span>Testnet only · Synthetic participants · No real funds</span></footer>
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>`;
+    <footer><span>RIPPLE · UNCHARTED LABS</span><span>Stellar Testnet only · Synthetic participants · No real funds</span></footer>`;
 
-  document.querySelector<HTMLSelectElement>("#scenario")!.addEventListener("change", (e) => setScenario((e.currentTarget as HTMLSelectElement).value));
-  document.querySelector("#reset")!.addEventListener("click", () => setScenario(activeId));
-  document.querySelectorAll<HTMLButtonElement>("[data-path]").forEach((button) => button.addEventListener("click", () => { chosenPath = Number(button.dataset.path); selectedPath = null; render(); }));
-  document.querySelector<HTMLButtonElement>("#choose")!.addEventListener("click", choosePath);
-  document.querySelector<HTMLButtonElement>("#execute-testnet")!.addEventListener("click", executeTestnet);
-  document.querySelector<HTMLButtonElement>("#check-chain")!.addEventListener("click", checkChain);
+  bind();
 }
 
-function choosePath() {
-  if (!paths()[chosenPath]) return;
-  selectedPath = chosenPath;
-  render();
-  const toast = document.querySelector<HTMLDivElement>("#toast")!;
-  toast.textContent = `Path ${String.fromCharCode(65 + chosenPath)} selected. This proposal has not moved any funds.`;
-  toast.classList.add("show");
-  window.setTimeout(() => toast.classList.remove("show"), 4200);
-}
-
-async function executeTestnet() {
-  const button = document.querySelector<HTMLButtonElement>("#execute-testnet")!;
-  const result = document.querySelector<HTMLDivElement>("#evidence-result")!;
-  if (selectedPath === null || activeId !== "estuary") return;
-  button.disabled = true;
-  result.textContent = "Registering testnet escrow commitments, then asking Soroban to settle…";
-  try {
-    const response = await fetch("/api/execute", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scenarioId: activeId, pathIndex: selectedPath }) });
-    const payload = await response.json() as Evidence & { error?: string };
-    if (!response.ok) throw new Error(payload.error ?? `Testnet request failed (${response.status}).`);
-    latestEvidence = payload;
-    render();
-    const toast = document.querySelector<HTMLDivElement>("#toast")!;
-    toast.textContent = `Testnet settlement confirmed in ledger ${payload.ledger}.`;
-    toast.classList.add("show");
-    window.setTimeout(() => toast.classList.remove("show"), 5000);
-  } catch (error) {
-    result.textContent = error instanceof Error ? error.message : "Testnet settlement failed.";
-    button.disabled = false;
+function executionState(live: boolean, selected: CoalitionProposal | null, letter: (id: string) => string): string {
+  if (!live) {
+    return `<div class="execution-state"><span class="state-icon">◌</span><div><strong>Local simulation only</strong><span>${h(state.serviceError || "No testnet execution service is connected. Discovery above is computed in your browser; nothing is sent to Stellar.")}</span></div></div>`;
   }
+  if (state.prepared) {
+    const p = state.prepared;
+    return `<div class="execution-state ready"><span class="state-icon">✓</span><div><strong>Prepared on testnet terms: path ${h(p.selected.letters.split("").join(" + "))}</strong><span>Fresh group ${h(p.groupId.slice(0, 10))}…, expiry ${h(p.expiresAt)} (ledger time). These are the exact IDs that will be registered and settled.</span>
+      <ul class="idlist">${p.selected.members.map((m) => `<li><b>${h(m.letter)}</b> ${h(m.id)} · ${h(m.amountStroops)} stroops · ${h(m.status)}</li>`).join("")}</ul></div></div>`;
+  }
+  return `<div class="execution-state"><span class="state-icon">⏳</span><div><strong>Stellar Testnet service connected</strong><span>Contract ${h(state.service!.contractId)}. ${selected ? `Selected path adds ${h(lettersOf(selected.additions, letter).split("").join(" + "))}.` : "Select a path to continue."}</span></div></div>`;
 }
 
-async function checkChain() {
-  const output = document.querySelector<HTMLDivElement>("#chain-result");
-  if (output) output.textContent = "Checking local testnet service…";
-  try {
-    const response = await fetch("/api/status");
-    if (!response.ok) throw new Error(`Service returned ${response.status}`);
-    const data = await response.json() as { configured?: boolean; network?: string; contractId?: string; message?: string };
-    testnetConfigured = Boolean(data.configured);
-    chainStatusText = data.configured ? `Connected to ${data.network ?? "Stellar Testnet"} · contract ${data.contractId ?? "configured"}.` : data.message ?? "Testnet service is not configured.";
+function executionSteps(live: boolean, selected: CoalitionProposal | null): string {
+  const s = state.service;
+  const remaining = s?.budget ? `${s.budget.remainingToday} of ${s.budget.perDay} runs left today` : "";
+  return `
+    <div><b>01</b><span>Prepare</span><small>Server rebuilds the scenario with fresh synthetic testnet identities and re-runs discovery</small></div>
+    <div><b>02</b><span>Register and escrow</span><small>Group, A, B, C, then the selected additions, each signed by its owner</small></div>
+    <div><b>03</b><span>Settle</span><small>Every owner signs the coalition digest; one Soroban invocation</small></div>
+    <button class="secondary-button" id="prepare" type="button" ${live && selected && !state.busy ? "" : "disabled"}>Prepare selected path on Testnet</button>
+    <button class="secondary-button" id="execute" type="button" ${live && state.prepared && !state.busy && !state.evidence ? "" : "disabled"}>Execute on Stellar Testnet <span>↗</span></button>
+    <button class="link-button" id="check" type="button">Check testnet service</button>
+    <div class="chain-result" aria-live="polite">${h(state.busy || state.error || remaining)}</div>`;
+}
+
+function evidenceView(e: ExecutionEvidence): string {
+  const rows = e.transfers.map((t) => `<tr><td>${h(t.letter)}</td><td>${h(t.from)}</td><td>${h(t.to)}</td><td class="num">${h(t.amountStroops)}</td></tr>`).join("");
+  const bal = Object.keys(e.balancesAfterStroops).map((k) => `<tr><td>${h(k)}</td><td class="num">${h(e.balancesBeforeSettlementStroops[k] ?? "")}</td><td class="num">${h(e.balancesAfterStroops[k])}</td></tr>`).join("");
+  return `<section class="evidence"><span class="eyebrow">5 · LEDGER EVIDENCE · STELLAR TESTNET</span>
+    <h2>Settled in ledger ${h(e.ledger)}</h2>
+    <p><b>Settlement transaction</b> <a href="${h(e.settlementUrl)}" target="_blank" rel="noreferrer">${h(e.settlementHash)} ↗</a></p>
+    <p><b>Contract</b> <span class="mono">${h(e.contractId)}</span> · <b>Digest</b> <span class="mono">${h(e.digest)}</span></p>
+    <table><thead><tr><th>Commitment</th><th>From</th><th>To</th><th>Stroops</th></tr></thead><tbody>${rows}</tbody></table>
+    <details><summary>Balances before and after settlement</summary><table><thead><tr><th>Account</th><th>Before</th><th>After</th></tr></thead><tbody>${bal}</tbody></table></details>
+    <details><summary>Commitment states, events and resources</summary><pre>${h(JSON.stringify({ states: e.statesAfter, events: e.events, resources: e.resources, registrations: e.registrationHashes }, null, 2))}</pre></details>
+  </section>`;
+}
+
+function bind() {
+  document.querySelector("#reset")?.addEventListener("click", () => {
+    state.config = { cVariant: "original", removed: [], amended: {} };
+    state.selected = null; state.prepared = null; state.evidence = null; state.error = "";
     render();
+  });
+  document.querySelector<HTMLSelectElement>("[data-cvariant]")?.addEventListener("change", (e) => {
+    state.config.cVariant = (e.currentTarget as HTMLSelectElement).value; state.prepared = null; render();
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-toggle]").forEach((b) => b.addEventListener("click", () => {
+    const l = b.dataset.toggle as Letter;
+    state.config.removed = state.config.removed.includes(l) ? state.config.removed.filter((x) => x !== l) : [...state.config.removed, l];
+    state.prepared = null; render();
+  }));
+  document.querySelectorAll<HTMLInputElement>("[data-amend]").forEach((i) => i.addEventListener("change", () => {
+    const l = i.dataset.amend as Letter;
+    const v = Math.max(1, Math.min(99, Math.trunc(Number(i.value) || 1)));
+    const original = { D: 10, E: 4, F: 5 }[l as "D"];
+    if (v === original) delete state.config.amended[l]; else state.config.amended[l] = v;
+    state.prepared = null; render();
+  }));
+  document.querySelectorAll<HTMLButtonElement>("[data-path]").forEach((b) => b.addEventListener("click", () => {
+    state.selected = b.dataset.path!; state.prepared = null; state.evidence = null; render();
+  }));
+  document.querySelector("#prepare")?.addEventListener("click", prepare);
+  document.querySelector("#execute")?.addEventListener("click", execute);
+  document.querySelector("#check")?.addEventListener("click", checkService);
+}
+
+async function api<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${res.status}).`);
+  return data as T;
+}
+
+async function prepare() {
+  if (!state.selected) return;
+  state.busy = "Preparing exact testnet terms…"; state.error = ""; render();
+  try {
+    state.prepared = await api<PreparedRun>("/api/prepare", { config: state.config, letters: state.selected });
+  } catch (e) { state.error = e instanceof Error ? e.message : String(e); }
+  state.busy = ""; render();
+}
+
+async function execute() {
+  if (!state.prepared) return;
+  state.busy = "Registering escrows and settling on Stellar Testnet. This takes about a minute…"; state.error = ""; render();
+  try {
+    state.evidence = await api<ExecutionEvidence>("/api/execute", { runId: state.prepared.runId, coalition: state.prepared.selected.coalition });
+    void checkService();
+  } catch (e) { state.error = e instanceof Error ? e.message : String(e); }
+  state.busy = ""; render();
+  document.querySelector(".evidence")?.scrollIntoView({ behavior: "smooth" });
+}
+
+async function checkService() {
+  try {
+    state.service = await api<ServiceStatus>("/api/status");
+    state.serviceError = state.service.configured ? "" : state.service.message;
   } catch {
-    testnetConfigured = false;
-    chainStatusText = "No local testnet service is configured. This experience remains a local simulation; nothing was sent to Stellar.";
-    render();
+    state.service = null;
+    state.serviceError = "No testnet execution service is reachable from this page. Discovery is computed in your browser; nothing is sent to Stellar.";
   }
+  render();
 }
 
 render();
-void checkChain();
+void checkService();

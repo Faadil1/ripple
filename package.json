@@ -9,9 +9,11 @@
     "test": "node --import tsx --test \"src/**/*.test.ts\"",
     "check": "npm run test && npm run build",
     "testnet:setup": "node --import tsx tools/testnet.ts setup",
-    "testnet:refund-demo": "node --import tsx tools/testnet.ts refund-demo",
-    "testnet:refund-id": "node --import tsx tools/testnet.ts refund-id",
-    "judge": "npm run build && node --import tsx tools/testnet.ts serve"
+    "judge": "npm run build && node --import tsx tools/testnet.ts serve",
+    "testnet:qualify": "node --import tsx tools/testnet.ts qualify",
+    "fixture:equivalence": "node --import tsx tools/equivalence-fixture.ts",
+    "contract:test": "cargo test --locked --manifest-path contract/Cargo.toml",
+    "contract:build": "stellar contract build --manifest-path contract/Cargo.toml --locked --out-dir contract/out"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.5.0"
