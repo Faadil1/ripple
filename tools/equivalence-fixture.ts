@@ -7,7 +7,7 @@
 
 import { StrKey, hash } from "@stellar/stellar-sdk";
 import { writeFileSync } from "node:fs";
-import { groupId } from "../src/core/ids";
+import { groupId, settlementDigest } from "../src/core/ids";
 import {
   ContractError, LIMITS, canonicalize, discover, validateRegistration, verifyCoalition,
   type Commitment, type Condition, type Group, type Node,
@@ -15,6 +15,8 @@ import {
 
 /** Deterministic SAC address produced by `Env::default()` in the Rust harness (asserted there). */
 export const HARNESS_ASSET = "CBEPDNVYXQGWB5YUBXKJWYJA7OXTZW5LFLNO5JRRGE6Z6C5OSUZPCCEL";
+/** Address the Soroban test environment assigns to the escrow contract (asserted in equivalence.rs). */
+export const HARNESS_CONTRACT = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M";
 const OTHER_ASSET = StrKey.encodeContract(hash(new TextEncoder().encode("ripple/equivalence/other-asset") as any) as any);
 export const REGISTER_AT = 1_000n;
 export const SETTLE_AT = 2_000n;
@@ -34,9 +36,9 @@ export interface FixtureCase {
   seed: number;
   groups: { creator: string; nonce: string; participants: string[]; recipients: string[]; id: string }[];
   commitments: FixtureCommitment[];
-  coalitions: { ids: string[]; expect: { error: number; total?: string } }[];
+  coalitions: { ids: string[]; expect: { error: number; total?: string; digest?: string } }[];
 }
-export interface Fixture { asset: string; registerAt: string; settleAt: string; generator: string; cases: FixtureCase[] }
+export interface Fixture { asset: string; contract: string; registerAt: string; settleAt: string; generator: string; cases: FixtureCase[] }
 
 function rng(seed: number) {
   let s = (seed * 2654435761) >>> 0;
@@ -157,14 +159,15 @@ export function generateCase(seed: number): FixtureCase {
   for (const p of proposals) {
     const v = verifyCoalition(registry, p, SETTLE_AT, "contract");
     if (v.ok) for (const id of p) registry.get(id)!.status = "settled";
-    coalitions.push({ ids: p, expect: v.ok ? { error: 0, total: String(v.total) } : { error: v.error } });
+    const digest = v.ok ? settlementDigest(HARNESS_CONTRACT, registry.get(p[0])!.group, p.map((id) => ({ id, condition: registry.get(id)!.condition }))) : undefined;
+    coalitions.push({ ids: p, expect: v.ok ? { error: 0, total: String(v.total), digest } : { error: v.error } });
   }
   return { seed, groups: groups.map((g) => ({ ...g })), commitments, coalitions };
 }
 
 export function generateFixture(count = 400): Fixture {
   return {
-    asset: HARNESS_ASSET, registerAt: String(REGISTER_AT), settleAt: String(SETTLE_AT),
+    asset: HARNESS_ASSET, contract: HARNESS_CONTRACT, registerAt: String(REGISTER_AT), settleAt: String(SETTLE_AT),
     generator: "tools/equivalence-fixture.ts",
     cases: Array.from({ length: count }, (_, i) => generateCase(i + 1)),
   };

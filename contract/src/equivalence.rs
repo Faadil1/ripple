@@ -82,7 +82,7 @@ fn engine_and_contract_agree_on_every_fixture_case() {
     let fixture: Value = serde_json::from_str(raw).unwrap();
     let register_at: u64 = s(&fixture["registerAt"]).parse().unwrap();
     let settle_at: u64 = s(&fixture["settleAt"]).parse().unwrap();
-    let (mut regs, mut settles, mut oks) = (0, 0, 0);
+    let (mut regs, mut settles, mut oks, mut digests) = (0, 0, 0, 0);
     for case in fixture["cases"].as_array().unwrap() {
         let seed = case["seed"].as_u64().unwrap();
         let env = crate::test_env();
@@ -97,6 +97,11 @@ fn engine_and_contract_agree_on_every_fixture_case() {
             "harness asset address drifted"
         );
         let contract = env.register(RippleEscrow, ());
+        assert_eq!(
+            contract,
+            addr(&env, s(&fixture["contract"])),
+            "harness contract address drifted"
+        );
         let c = RippleEscrowClient::new(&env, &contract);
         let mut group_ids = std::vec::Vec::new();
         for g in case["groups"].as_array().unwrap() {
@@ -172,6 +177,18 @@ fn engine_and_contract_agree_on_every_fixture_case() {
             for h in co["ids"].as_array().unwrap() {
                 ids.push_back(hex32(&env, s(h)));
             }
+            // For coalitions the engine accepts, the engine's consent digest (ids.ts) must
+            // equal the digest the contract computes from the registered conditions.
+            if let Some(d) = co["expect"]["digest"].as_str() {
+                assert_eq!(
+                    to_hex(&c.settlement_digest(&ids)),
+                    d,
+                    "seed {} coalition {} digest",
+                    seed,
+                    k
+                );
+                digests += 1;
+            }
             let (got, total) = code(c.try_settle(&ids));
             let want = co["expect"]["error"].as_u64().unwrap() as u32;
             assert_eq!(got, want, "seed {} coalition {}", seed, k);
@@ -189,9 +206,10 @@ fn engine_and_contract_agree_on_every_fixture_case() {
         }
     }
     std::println!(
-        "equivalence: {} registrations, {} settlements ({} successful) agree",
+        "equivalence: {} registrations, {} settlements ({} successful, {} digests) agree",
         regs,
         settles,
-        oks
+        oks,
+        digests
     );
 }

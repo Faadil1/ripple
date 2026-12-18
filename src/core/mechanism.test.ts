@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { commitmentId, groupId, settlementDigest } from "./ids";
+import { commitmentId, groupId } from "./ids";
 import {
   ContractError, LIMITS, canonicalize, discover, effectiveStatus, explainBlocked, describeCondition,
   poolOf, validateCondition, validateRegistration, verifyCoalition,
@@ -22,11 +22,9 @@ function hidden(opts: Partial<Parameters<typeof buildScenario>[0]> = {}) {
 test("KAT: content addresses match the contract's known-answer vectors", () => {
   const g = groupId("GDTJRWILR4AI2H7DQJI77UBX67RV6OBVX6QJPV6RM7MOAAWKGMODJYOG", 42n);
   const c = commitmentId({ group: g, owner: "GDPFRDZH36ELL66ATAUEVQKRHHO4JRUGJWPLUM3OXDGPWRPFASKEBNS3", beneficiary: "GDYDNZXUALEV4G2KHWKXWW7CCHI4GIRTQILK6BSQQ6Z7O245NJC5YDVI", asset: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC", amount: 4_000_000n, expiresAt: 1_800_000_000n, nonce: 1n });
-  const d = settlementDigest("CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I", g, [c]);
   const kat = (n: string) => readFileSync(new URL(`../../fixtures/kat-${n}.txt`, import.meta.url), "utf8").trim();
   assert.equal(g, kat("group"));
   assert.equal(c, kat("commitment"));
-  assert.equal(d, kat("digest"));
 });
 
 test("Hidden Cooperation / 001: discovery computes exactly the two inclusion-minimal paths", () => {
