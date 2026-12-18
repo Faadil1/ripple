@@ -221,6 +221,26 @@ async function invoke(method: string, args: Record<string, unknown>, authBy: Ide
   return { hash, info: info as rpc.Api.GetSuccessfulTransactionResponse, result: sent.result };
 }
 
+/** Status tag of a commitment read back through scValToNative (unit enum variants decode as ["Tag"]). */
+const statusTag = (c: any): string | undefined => (Array.isArray(c?.status) ? String(c.status[0]) : c?.status?.tag);
+
+/** Engine-form condition from its on-chain native decoding, for exact comparison. */
+function nativeCondition(nodes: any[]): Node[] {
+  return nodes.map(([tag, value]: [string, any]) => {
+    switch (tag) {
+      case "Always": return { kind: "always" } as Node;
+      case "Requires": return { kind: "requires", id: Buffer.from(value).toString("hex") } as Node;
+      case "Funding": {
+        const f = value;
+        return { kind: "funding", recipient: f.recipient, asset: f.asset, minAmount: BigInt(f.min_amount), measure: String(f.measure[0]).toLowerCase() } as Node;
+      }
+      case "All": return { kind: "all", children: value.map(Number) } as Node;
+      case "Any": return { kind: "any", children: value.map(Number) } as Node;
+      default: throw new Error(`Unknown condition node ${tag}.`);
+    }
+  });
+}
+
 const unwrap = (r: any) => (r && typeof r === "object" && "unwrap" in r ? r.unwrap() : r);
 
 async function createGroup(s: BuiltScenario, nonce: bigint): Promise<string> {
@@ -342,7 +362,11 @@ export async function execute(runId: string, coalition: string[]): Promise<Execu
   for (const id of coalition) {
     const c = await onChain(id);
     const local = pool.get(id)!;
-    if (!c || c.status?.tag !== "Escrowed" || c.owner !== local.owner || c.beneficiary !== local.beneficiary || BigInt(c.amount) !== local.amount || BigInt(c.expires_at) !== local.expiresAt) {
+    const same = c && statusTag(c) === "Escrowed" && Buffer.from(c.id).toString("hex") === id && Buffer.from(c.group).toString("hex") === local.group
+      && c.owner === local.owner && c.beneficiary === local.beneficiary && c.asset === local.asset && BigInt(c.amount) === local.amount
+      && BigInt(c.expires_at) === local.expiresAt && BigInt(c.nonce) === local.nonce
+      && JSON.stringify(jsonSafe(nativeCondition(c.condition))) === JSON.stringify(jsonSafe(local.condition));
+    if (!same) {
       throw new Error(`On-chain commitment ${id} does not match the prepared terms.`);
     }
     live.set(id, { ...local, status: "escrowed" });
@@ -360,7 +384,7 @@ export async function execute(runId: string, coalition: string[]): Promise<Execu
   const after: Record<string, string> = {};
   for (const a of parties) after[label(s, a)] = await balance(a);
   const statesAfter: Record<string, string> = {};
-  for (const id of coalition) statesAfter[s.letterOf.get(id)!] = (await onChain(id))?.status?.tag ?? "missing";
+  for (const id of coalition) statesAfter[s.letterOf.get(id)!] = statusTag(await onChain(id)) ?? "missing";
 
   const evidence: ExecutionEvidence = {
     network: "Stellar Testnet", localSimulation: false, contractId: state!.contractId, runId, letters: run.letters,
@@ -417,13 +441,30 @@ async function setup(): Promise<void> {
 }
 
 /** Submit a settle that the contract will reject, with an explicit footprint, to obtain a failed transaction. */
-async function submitFailingSettle(ids: string[]): Promise<{ simulation: string; hash?: string; status?: string; resultXdr?: string; submission?: string }> {
-  const out: { simulation: string; hash?: string; status?: string; resultXdr?: string; submission?: string } = { simulation: "" };
-  try {
-    await client.settle({ ids: ids.map(hexBuf) }, { publicKey: pub("executor") });
-    out.simulation = "unexpected: simulation succeeded";
-  } catch (e) {
-    out.simulation = String(e instanceof Error ? e.message : e).slice(0, 600);
+type FailedAttempt = { simulation: string; hash?: string; status?: string; resultXdr?: string; submission?: string; contractError?: string };
+
+/** The contract error reported in a failed transaction's diagnostic events, e.g. "Error(Contract, #13)". */
+function contractErrorOf(r: any): string | undefined {
+  for (const ev of r.diagnosticEventsXdr ?? []) {
+    try {
+      const body = ev.event.body.v0 ?? ev.event.body.value;
+      for (const t of body.topics) {
+        if (t.type === "scvError" && t.error?.type === "sceContract") return `Error(Contract, #${t.error.contractCode})`;
+      }
+    } catch { /* keep looking */ }
+  }
+  return undefined;
+}
+
+async function submitFailingSettle(ids: string[]): Promise<FailedAttempt> {
+  const out: FailedAttempt = { simulation: "" };
+  {
+    // Plain simulation of the same call: the RPC reports the contract error without a ledger change.
+    const account = await server.getAccount(pub("executor"));
+    const probe = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+      .addOperation(new Contract(state!.contractId).call("settle", xdr.ScVal.scvVec(ids.map((id) => xdr.ScVal.scvBytes(hexBuf(id)))))).setTimeout(30).build();
+    const sim = await server.simulateTransaction(probe);
+    out.simulation = rpc.Api.isSimulationError(sim) ? String(sim.error).split("\n")[0].slice(0, 300) : "unexpected: simulation succeeded";
   }
   const contract = Address.fromString(state!.contractId).toScAddress();
   const keys = [
@@ -446,6 +487,7 @@ async function submitFailingSettle(ids: string[]): Promise<{ simulation: string;
   const r = await waitFor(sent.hash);
   out.status = r.status;
   out.resultXdr = (r as any).resultXdr?.toXDR("base64");
+  out.contractError = contractErrorOf(r);
   return out;
 }
 
@@ -476,7 +518,7 @@ async function qualify(): Promise<void> {
     const contractBefore = await balance(state!.contractId);
     const failed = await submitFailingSettle(ids);
     const statesAfter: Record<string, string> = {};
-    for (const l of ["A", "B", "C", "E"] as Letter[]) statesAfter[l] = (await onChain(s.idOf[l]))?.status?.tag ?? "missing";
+    for (const l of ["A", "B", "C", "E"] as Letter[]) statesAfter[l] = statusTag(await onChain(s.idOf[l])) ?? "missing";
     const record = { groupId: s.group.id, groupTransactionHash: groupHash, registrationHashes: reg, coalition: ids, engineVerdict: engine, contractBalanceBeforeStroops: contractBefore, contractBalanceAfterStroops: await balance(state!.contractId), attempt: failed, statesAfter };
     results.incompatible = record;
     await writeFile(path.join(EVIDENCE_DIR, "incompatible-ABCE.json"), JSON.stringify(record, null, 2) + "\n");
@@ -501,7 +543,7 @@ async function qualify(): Promise<void> {
     catch (e) { early = String(e instanceof Error ? e.message : e).slice(0, 400); }
     while ((await ledgerTime()) < d.expiresAt + 2n) await sleep(3_000);
     const r = await invoke("refund", { id: hexBuf(d.id) }, []);
-    const record = { groupId: s.group.id, groupTransactionHash: groupHash, commitmentId: d.id, registrationHash: regHash, expiresAt: String(d.expiresAt), earlyRefundByNonOwner: early, refundHash: r.hash, ledger: r.info.ledger, ownerWhileEscrowedStroops: ownerEscrowed, ownerAfterRefundStroops: await balance(d.owner), state: (await onChain(d.id))?.status?.tag, events: decodeEvents(r.info) };
+    const record = { groupId: s.group.id, groupTransactionHash: groupHash, commitmentId: d.id, registrationHash: regHash, expiresAt: String(d.expiresAt), earlyRefundByNonOwner: early, refundHash: r.hash, ledger: r.info.ledger, ownerWhileEscrowedStroops: ownerEscrowed, ownerAfterRefundStroops: await balance(d.owner), state: statusTag(await onChain(d.id)), events: decodeEvents(r.info) };
     results.refund = record;
     await writeFile(path.join(EVIDENCE_DIR, "refund.json"), JSON.stringify(record, null, 2) + "\n");
   }

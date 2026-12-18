@@ -150,6 +150,10 @@ function executionState(live: boolean, selected: CoalitionProposal | null, lette
   if (!live) {
     return `<div class="execution-state"><span class="state-icon">◌</span><div><strong>Local simulation only</strong><span>${h(state.serviceError || "No testnet execution service is connected. Discovery above is computed in your browser; nothing is sent to Stellar.")}</span></div></div>`;
   }
+  if (state.evidence) {
+    const e = state.evidence;
+    return `<div class="execution-state ready"><span class="state-icon">✓</span><div><strong>Settled on Stellar Testnet: path ${h(e.letters.split("").join(" + "))}</strong><span>Ledger ${h(e.ledger)}, ${h(e.returnValueStroops)} stroops moved in one transaction. Details below.</span></div></div>`;
+  }
   if (state.prepared) {
     const p = state.prepared;
     return `<div class="execution-state ready"><span class="state-icon">✓</span><div><strong>Prepared on testnet terms: path ${h(p.selected.letters.split("").join(" + "))}</strong><span>Fresh group ${h(p.groupId.slice(0, 10))}…, expiry ${h(p.expiresAt)} (ledger time). These are the exact IDs that will be registered and settled.</span>
