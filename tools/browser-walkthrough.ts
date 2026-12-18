@@ -1,7 +1,7 @@
 // Headless Chrome walkthrough of the judging experience via the DevTools protocol.
 //   node --import tsx tools/browser-walkthrough.ts [url] [--execute]
 // Requires Google Chrome/Chromium on PATH (CHROME env overrides). Writes screenshots and a
-// JSON report to evidence/phase4c/walkthrough/. With --execute, it also prepares and executes
+// JSON report to evidence/$RIPPLE_PHASE/walkthrough/ (default phase4d). With --execute, it also prepares and executes
 // the selected path against the connected testnet service.
 
 import { spawn } from "node:child_process";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = path.join(ROOT, "evidence", "phase4c", "walkthrough");
+const OUT = path.join(ROOT, "evidence", process.env.RIPPLE_PHASE ?? "phase4d", "walkthrough");
 const url = process.argv.find((a) => a.startsWith("http")) ?? "http://127.0.0.1:4173/";
 const doExecute = process.argv.includes("--execute");
 const port = 9333;

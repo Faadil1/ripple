@@ -2,10 +2,10 @@
 //
 //   npm run testnet:setup     fresh synthetic identities (Friendbot), build, deploy a NEW contract
 //   npm run testnet:qualify   execute both canonical paths, an incompatible coalition, refunds;
-//                             writes public evidence to evidence/phase4c/
+//                             writes public evidence to evidence/<phase>/
 //   npm run judge             build the UI and serve it with a loopback-only execution service
 //
-// Secret keys live only in ignored .local-state/phase4c/testnet.json (mode 0600). The
+// Secret keys live only in ignored .local-state/<phase>/testnet.json (mode 0600). The
 // browser never receives a key. The HTTP service binds to 127.0.0.1 only and enforces
 // request validation, a single in-flight execution, per-client and daily budgets.
 
@@ -34,9 +34,12 @@ import { referenceLegacyV1Digest } from "../src/core/independent-xdr";
 import type { ExecutionConfig, ExecutionEvidence, PreparedRun, ServiceStatus } from "../src/api-types";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const LOCAL = path.join(ROOT, ".local-state", "phase4c");
+/** Deployment generation. Each phase keeps its own state and evidence; earlier ones are never touched. */
+const PHASE = process.env.RIPPLE_PHASE ?? "phase4d";
+if (!/^phase[0-9][a-z]$/.test(PHASE)) throw new Error("RIPPLE_PHASE must look like phase4d.");
+const LOCAL = path.join(ROOT, ".local-state", PHASE);
 const STATE_FILE = path.join(LOCAL, "testnet.json");
-const EVIDENCE_DIR = path.join(ROOT, "evidence", "phase4c");
+const EVIDENCE_DIR = path.join(ROOT, "evidence", PHASE);
 const RPC_URL = process.env.RIPPLE_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const HORIZON_URL = "https://horizon-testnet.stellar.org";
 const FRIENDBOT = "https://friendbot.stellar.org";
