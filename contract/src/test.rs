@@ -568,9 +568,7 @@ fn settlement_requires_every_owner_to_authorise_the_exact_coalition() {
     let fx = &h.fx;
     let env = &fx.env;
     let coalition = fx.canonical(&[a, b, c, d]);
-    let digest = fx
-        .client()
-        .settlement_digest(&fx.client().get_commitment(a).unwrap().group, &coalition);
+    let digest = fx.client().settlement_digest(&coalition);
 
     // Only three of four owners sign: rejected, nothing moves.
     let args_d: Vec<Val> = vec![env, digest.clone().into_val(env)];
@@ -599,9 +597,7 @@ fn settlement_requires_every_owner_to_authorise_the_exact_coalition() {
 
     // Owners who signed the E+F coalition cannot be used to settle the D coalition.
     let other = fx.canonical(&[a, b, c, e, f]);
-    let other_digest = fx
-        .client()
-        .settlement_digest(&fx.client().get_commitment(a).unwrap().group, &other);
+    let other_digest = fx.client().settlement_digest(&other);
     assert_ne!(digest, other_digest);
     let args_o: Vec<Val> = vec![env, other_digest.clone().into_val(env)];
     let inv_o = MockAuthInvoke {
@@ -660,7 +656,14 @@ fn settle_records_one_authorisation_per_distinct_owner_bound_to_digest() {
     let fx = &h.fx;
     let coalition = fx.canonical(&[a, b, c, d]);
     let group = fx.client().get_commitment(a).unwrap().group;
-    let digest = fx.client().settlement_digest(&group, &coalition);
+    let digest = fx.client().settlement_digest(&coalition);
+    // The view equals the pure helper over the registered (id, condition) pairs.
+    let mut terms = Vec::new(&fx.env);
+    for id in coalition.iter() {
+        let c = fx.client().get_commitment(&id).unwrap();
+        terms.push_back((id.clone(), c.condition));
+    }
+    assert_eq!(fx.client().consent_digest(&group, &terms), digest);
     fx.client().settle(&coalition);
     let auths = fx.env.auths();
     assert_eq!(auths.len(), 4);
@@ -1080,11 +1083,6 @@ fn known_answer_ids_match_typescript() {
     );
     let g = group_id(&env, &creator, 42);
     let id = commitment_id(&env, &g, &owner, &ben, &asset, 4_000_000, 1_800_000_000, 1);
-    let contract = Address::from_str(
-        &env,
-        "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
-    );
-    let digest = settlement_digest(&env, &contract, &g, &vec![&env, id.clone()]);
     let hex = |b: &BytesN<32>| {
         let mut s = std::string::String::new();
         for x in b.to_array() {
@@ -1092,21 +1090,13 @@ fn known_answer_ids_match_typescript() {
         }
         s
     };
-    std::println!(
-        "KAT group={} commitment={} digest={}",
-        hex(&g),
-        hex(&id),
-        hex(&digest)
-    );
+    std::println!("KAT group={} commitment={}", hex(&g), hex(&id));
     assert_eq!(hex(&g), include_str!("../../fixtures/kat-group.txt").trim());
     assert_eq!(
         hex(&id),
         include_str!("../../fixtures/kat-commitment.txt").trim()
     );
-    assert_eq!(
-        hex(&digest),
-        include_str!("../../fixtures/kat-digest.txt").trim()
-    );
+    // Settlement digest vectors (v2, and the retired v1) are in consent.rs.
 }
 
 #[test]

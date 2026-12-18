@@ -128,7 +128,7 @@ fn r03_third_party_cannot_choose_the_coalition() {
     // Owners 0 and 1 signed a different coalition (all four): their signatures do not
     // authorise the subset.
     let all = fx.canonical(&[&ids[0], &ids[1], &ids[2], &ids[3]]);
-    let digest_all = fx.client().settlement_digest(&g, &all);
+    let digest_all = fx.client().settlement_digest(&all);
     let args: Vec<Val> = vec![env, digest_all.into_val(env)];
     let inv = MockAuthInvoke {
         contract: &fx.contract,

@@ -247,20 +247,58 @@ pub fn commitment_id(
     env.crypto().sha256(&preimage.to_xdr(env)).to_bytes()
 }
 
-/// Digest every owner signs to authorise one exact coalition.
+/// Domain tag of the settlement digest. Version 2 binds every member's registered
+/// condition; the version 1 tag (IDs only) is no longer accepted anywhere, so consent
+/// given under it can never authorise a settlement.
+pub const SETTLE_DOMAIN: &str = "ripple_settle_v2";
+
+/// Digest every owner signs to authorise one exact coalition under its exact conditional
+/// terms. `members` lists `(commitment ID, registered condition)` pairs in canonical
+/// (strictly ascending ID) order. The preimage is the XDR of
+/// `("ripple_settle_v2", contract, group, members)`, so each condition is bound to the
+/// ID it is registered under, and the payment terms are bound through the content-addressed
+/// IDs. Conditions are encoded exactly as registered (their `Vec<Node>` XDR); two
+/// different node lists give different digests even if they mean the same thing.
 pub fn settlement_digest(
     env: &Env,
     contract: &Address,
     group: &BytesN<32>,
-    ids: &Vec<BytesN<32>>,
+    members: &Vec<(BytesN<32>, Vec<Node>)>,
 ) -> BytesN<32> {
     let preimage = (
-        Symbol::new(env, "ripple_settle_v1"),
+        Symbol::new(env, SETTLE_DOMAIN),
         contract.clone(),
         group.clone(),
-        ids.clone(),
+        members.clone(),
     );
     env.crypto().sha256(&preimage.to_xdr(env)).to_bytes()
+}
+
+/// A coalition is at most `MAX_COALITION` IDs in strictly ascending byte order.
+fn check_canonical(ids: &Vec<BytesN<32>>) -> Result<(), Error> {
+    if ids.len() > MAX_COALITION {
+        return Err(Error::TooManyCommitments);
+    }
+    for i in 1..ids.len() {
+        let prev = ids.get_unchecked(i - 1);
+        let cur = ids.get_unchecked(i);
+        if prev == cur {
+            return Err(Error::DuplicateId);
+        }
+        if prev > cur {
+            return Err(Error::NonCanonicalCoalition);
+        }
+    }
+    Ok(())
+}
+
+/// Canonical consent terms of loaded coalition members (same order as the members).
+fn bound_terms(env: &Env, members: &Vec<Commitment>) -> Vec<(BytesN<32>, Vec<Node>)> {
+    let mut out = Vec::new(env);
+    for m in members.iter() {
+        out.push_back((m.id.clone(), m.condition.clone()));
+    }
+    out
 }
 
 /// Structural validation of a condition against its own commitment and group.
@@ -510,26 +548,15 @@ impl RippleEscrow {
     }
 
     /// Settle one canonical coalition (IDs strictly ascending). Every distinct owner must
-    /// authorise `settlement_digest(contract, group, ids)`, so nobody can settle a
-    /// coalition a member did not choose. Every member's condition is re-evaluated here
+    /// authorise `settlement_digest(contract, group, [(id, registered condition)...])`, so
+    /// nobody can settle a coalition, or a coalition under conditional terms, that a
+    /// member did not choose. Every member's condition is re-evaluated here
     /// against the submitted set; the off-chain solver is never trusted.
     pub fn settle(env: Env, ids: Vec<BytesN<32>>) -> Result<i128, Error> {
         if ids.is_empty() {
             return Err(Error::EmptyCoalition);
         }
-        if ids.len() > MAX_COALITION {
-            return Err(Error::TooManyCommitments);
-        }
-        for i in 1..ids.len() {
-            let prev = ids.get_unchecked(i - 1);
-            let cur = ids.get_unchecked(i);
-            if prev == cur {
-                return Err(Error::DuplicateId);
-            }
-            if prev > cur {
-                return Err(Error::NonCanonicalCoalition);
-            }
-        }
+        check_canonical(&ids)?;
         let now = env.ledger().timestamp();
         let mut members = Vec::<Commitment>::new(&env);
         let mut total = 0_i128;
@@ -559,7 +586,13 @@ impl RippleEscrow {
             members.push_back(item);
         }
         let group = members.get_unchecked(0).group;
-        let digest = settlement_digest(&env, &env.current_contract_address(), &group, &ids);
+        // Computed here from the registered conditions, never taken from the caller.
+        let digest = settlement_digest(
+            &env,
+            &env.current_contract_address(),
+            &group,
+            &bound_terms(&env, &members),
+        );
 
         // Conditions are checked before authorisation so that an incompatible coalition
         // fails without consuming any signature nonce. Both happen before any transfer.
@@ -682,9 +715,40 @@ impl RippleEscrow {
         group_id(&env, &creator, nonce)
     }
 
-    /// Pure helper: the digest owners authorise for a coalition.
-    pub fn settlement_digest(env: Env, group: BytesN<32>, ids: Vec<BytesN<32>>) -> BytesN<32> {
-        settlement_digest(&env, &env.current_contract_address(), &group, &ids)
+    /// Pure helper: the digest owners authorise for a coalition with the given
+    /// `(id, condition)` terms in canonical order, e.g. before hypothetical members are
+    /// registered. It does not read storage; `settle` recomputes it from storage.
+    pub fn consent_digest(
+        env: Env,
+        group: BytesN<32>,
+        members: Vec<(BytesN<32>, Vec<Node>)>,
+    ) -> BytesN<32> {
+        settlement_digest(&env, &env.current_contract_address(), &group, &members)
+    }
+
+    /// The digest `settle` will require for these registered commitments, computed from
+    /// their stored conditions (for independent checking before signing).
+    pub fn settlement_digest(env: Env, ids: Vec<BytesN<32>>) -> Result<BytesN<32>, Error> {
+        if ids.is_empty() {
+            return Err(Error::EmptyCoalition);
+        }
+        check_canonical(&ids)?;
+        let mut members = Vec::<Commitment>::new(&env);
+        for id in ids.iter() {
+            let item: Commitment = env
+                .storage()
+                .persistent()
+                .get(&DataKey::Commitment(id))
+                .ok_or(Error::UnknownCommitment)?;
+            members.push_back(item);
+        }
+        let group = members.get_unchecked(0).group;
+        Ok(settlement_digest(
+            &env,
+            &env.current_contract_address(),
+            &group,
+            &bound_terms(&env, &members),
+        ))
     }
 }
 
@@ -696,6 +760,8 @@ pub(crate) fn test_env() -> Env {
     })
 }
 
+#[cfg(test)]
+mod consent;
 #[cfg(test)]
 mod equivalence;
 #[cfg(test)]
