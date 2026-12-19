@@ -12,6 +12,7 @@ soroban-sdk = "30.0.0"
 
 [dev-dependencies]
 soroban-sdk = { version = "30.0.0", features = ["testutils"] }
+serde_json = "1"
 
 [profile.release]
 opt-level = "z"

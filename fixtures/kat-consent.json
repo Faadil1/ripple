@@ -1,0 +1,233 @@
+{
+  "description": "Settlement digest v2 known-answer vectors. Digests computed by src/core/independent-xdr.ts (no Stellar SDK). Regenerate with: node --import tsx tools/consent-kat.ts",
+  "vectors": [
+    {
+      "name": "single-unconditional",
+      "members": [
+        {
+          "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd",
+          "condition": [
+            {
+              "kind": "always"
+            }
+          ]
+        }
+      ],
+      "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+      "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+      "digest": "e36494dbca85109ed5fdeda7613b3621e38694bd9f481a3ad3b64cc8b8cb04f0"
+    },
+    {
+      "name": "all-node-types",
+      "members": [
+        {
+          "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDYDNZXUALEV4G2KHWKXWW7CCHI4GIRTQILK6BSQQ6Z7O245NJC5YDVI",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "1000000",
+              "measure": "net"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDPFRDZH36ELL66ATAUEVQKRHHO4JRUGJWPLUM3OXDGPWRPFASKEBNS3",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "2500000",
+              "measure": "gross"
+            },
+            {
+              "kind": "always"
+            },
+            {
+              "kind": "all",
+              "children": [
+                1,
+                2
+              ]
+            },
+            {
+              "kind": "any",
+              "children": [
+                0,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd"
+            }
+          ]
+        }
+      ],
+      "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+      "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+      "digest": "afe9d48d74d374e267c4508c5a28ba9c85dddbb14810512db62200ad54c03bcd"
+    },
+    {
+      "name": "same-ids-different-condition",
+      "members": [
+        {
+          "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDYDNZXUALEV4G2KHWKXWW7CCHI4GIRTQILK6BSQQ6Z7O245NJC5YDVI",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "1000000",
+              "measure": "net"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDPFRDZH36ELL66ATAUEVQKRHHO4JRUGJWPLUM3OXDGPWRPFASKEBNS3",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "2500000",
+              "measure": "gross"
+            },
+            {
+              "kind": "always"
+            },
+            {
+              "kind": "all",
+              "children": [
+                1,
+                2
+              ]
+            },
+            {
+              "kind": "any",
+              "children": [
+                0,
+                3,
+                4
+              ]
+            }
+          ]
+        },
+        {
+          "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd"
+            },
+            {
+              "kind": "always"
+            },
+            {
+              "kind": "all",
+              "children": [
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+      "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+      "digest": "0c09a22b6715b5bbfb4610bfefc853e764eb07378336a19159fdb3839a67e52f"
+    },
+    {
+      "name": "swapped-bindings",
+      "members": [
+        {
+          "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd"
+            }
+          ]
+        },
+        {
+          "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57",
+          "condition": [
+            {
+              "kind": "requires",
+              "id": "e48572ef9d3c0cd1f9fef7353d1382b377865e026dbe9caaf6a7772b8bc64e57"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDYDNZXUALEV4G2KHWKXWW7CCHI4GIRTQILK6BSQQ6Z7O245NJC5YDVI",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "1000000",
+              "measure": "net"
+            },
+            {
+              "kind": "funding",
+              "recipient": "GDPFRDZH36ELL66ATAUEVQKRHHO4JRUGJWPLUM3OXDGPWRPFASKEBNS3",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "2500000",
+              "measure": "gross"
+            },
+            {
+              "kind": "always"
+            },
+            {
+              "kind": "all",
+              "children": [
+                1,
+                2
+              ]
+            },
+            {
+              "kind": "any",
+              "children": [
+                0,
+                3,
+                4
+              ]
+            }
+          ]
+        }
+      ],
+      "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+      "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+      "digest": "2c0b21dd5b836ef8db40d4deb3ef20731af7347a96499072b50209cc75451a3b"
+    },
+    {
+      "name": "i128-high-word",
+      "members": [
+        {
+          "id": "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd",
+          "condition": [
+            {
+              "kind": "funding",
+              "recipient": "GDYDNZXUALEV4G2KHWKXWW7CCHI4GIRTQILK6BSQQ6Z7O245NJC5YDVI",
+              "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+              "minAmount": "1180591620717411315769",
+              "measure": "gross"
+            }
+          ]
+        }
+      ],
+      "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+      "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+      "digest": "f740aeb9406787626b1d94ecd6d6d0a052a175c550425aafc37471b08532519b"
+    }
+  ],
+  "legacyV1": {
+    "contract": "CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I",
+    "group": "fab61b83db2dc891f163205713e8d34f47ddaec0d4690e52acd2031177237134",
+    "ids": [
+      "3da262eafc59f0d6086f3ba66f552743c9b7b11cdae23aface1735ba20d600cd"
+    ],
+    "digest": "161145ad4b2d7bdead288d0fb8137d3899556d18f44498b5ce7d7b94a7ceb9f0"
+  }
+}

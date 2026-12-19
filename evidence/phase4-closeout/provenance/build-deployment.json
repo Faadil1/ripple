@@ -1,0 +1,101 @@
+{
+  "reviewedSourceCommit": "d1b13e3678fa2609809ab5c6dbec4534695fa9b0",
+  "deploymentBuildCommit": "d08818e33c2c0c737ccffa75f328b9d12f476746",
+  "sourceComparison": {
+    "buildRelevantInputsChanged": false,
+    "comparedPaths": [
+      "contract/",
+      "rust-toolchain.toml",
+      ".cargo/",
+      "Cargo.toml",
+      "Cargo.lock"
+    ],
+    "gitDiffExitCode": 0,
+    "interveningChanges": "docs, evidence, UI, and testnet tooling"
+  },
+  "artifact": {
+    "file": "../artifacts/ripple-phase4d-r-candidate.wasm",
+    "sha256": "bdbd5f2970e8dcb3f9aa3f9b6fd033a4bfee772e945a8728e55829815a65209c",
+    "bytes": 19778,
+    "uploadedExactlyAsFrozen": true,
+    "fetchedWasmByteEqual": true
+  },
+  "historicalArtifact": {
+    "file": "../artifacts/historical-phase4d-deployment.wasm",
+    "sha256": "a37b827b28bdecd96714ae88f9d442080a6fba3ba124bfd3f2dbde3e0042a579",
+    "bytes": 19778,
+    "functionPermutation": {
+      "deployedToLocalDefinedFunctionIndex": {
+        "34": 39,
+        "35": 40,
+        "36": 34,
+        "37": 35,
+        "38": 36,
+        "39": 37,
+        "40": 38
+      },
+      "otherIndicesFixed": true,
+      "all64BodiesMatchAfterCallIndexRemap": true
+    }
+  },
+  "environment": {
+    "os": "macOS 27.3",
+    "architecture": "ARM64",
+    "rustc": "1.100.1",
+    "rustcCommit": "20ddd01716a87c0fcf06ae4752d85a4abc15bcdf",
+    "llvm": "23.1.5",
+    "cargo": "1.100.1",
+    "cargoCommit": "3acc79c0c841844675bc53a605922dbfc441e750",
+    "target": "wasm32v1-none",
+    "stellarCli": "30.1.0",
+    "stellarCliCommit": "91ab0ef30cfe5c01264433970f496d54fac70b7a",
+    "optimizer": "Stellar CLI integrated optimizer 30.1.0",
+    "linker": "wasm-flavor LLD 23.1.5",
+    "sorobanSdk": "30.0.0",
+    "sorobanSdkCommit": "414dd7dd95e6798db7d23899f94187017e41077d",
+    "cargoLockSha256": "2167e662ac86a34f284e8b22bfc89a662c09ef93fa6db57c0d6f2ff6558681f1",
+    "ambientRustflags": null,
+    "cargoConfig": null,
+    "cargoBuildRustflags": "--remap-path-prefix=/Users/faadilboussari/.cargo/registry/src=",
+    "sdkSpecShakingV2": "1",
+    "releaseProfile": {
+      "optLevel": "z",
+      "overflowChecks": true,
+      "lto": true,
+      "codegenUnits": 1,
+      "strip": "symbols"
+    }
+  },
+  "commands": {
+    "build": "stellar contract build --manifest-path contract/Cargo.toml --locked --out-dir /private/tmp/ripple-prov-wasm-<commit> --config-dir /private/tmp/ripple-phase4d-stellar-config",
+    "deploy": "RIPPLE_PHASE=phase4f RIPPLE_WASM=/private/tmp/ripple-phase4d-r-frozen.wasm node --import tsx tools/testnet.ts setup",
+    "qualify": "RIPPLE_PHASE=phase4f node --import tsx tools/testnet.ts qualify"
+  },
+  "deployment": {
+    "network": "Stellar Testnet",
+    "networkPassphrase": "Test SDF Network ; September 2015",
+    "contractId": "CDZGUFOP2MAL43PGCHGL3CV6R26LIXU7ONPBZQDHXHJ5GUM7HVY2BWJU",
+    "uploadTransaction": "55b0e400411ee566e0667bbe101c5af59284dbe207a562de6a3678438f6042f3",
+    "deployTransaction": "18f05c2c709b3f7db872edd607fc151d57d4082af7d05eaddd7315561fc472d9",
+    "freshSyntheticIdentities": true,
+    "mainnet": false
+  },
+  "testResults": {
+    "typescript": {
+      "command": "npm test",
+      "passed": 41,
+      "failed": 0
+    },
+    "soroban": {
+      "command": "cargo test --manifest-path contract/Cargo.toml --locked",
+      "passed": 42,
+      "failed": 0,
+      "docTests": 0,
+      "rustdocResolvedThroughPinnedToolchainPath": true
+    }
+  },
+  "limitations": [
+    "The original full Phase 4C review report was unavailable; the exact P1 finding and response are preserved with that limitation stated.",
+    "Public third-party deployment requires a wallet/authorization flow."
+  ]
+}

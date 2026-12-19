@@ -1,0 +1,69 @@
+{
+  "network": "Stellar Testnet",
+  "contractId": "CDZGUFOP2MAL43PGCHGL3CV6R26LIXU7ONPBZQDHXHJ5GUM7HVY2BWJU",
+  "transactions": [
+    {
+      "case": "wasm_upload",
+      "hash": "55b0e400411ee566e0667bbe101c5af59284dbe207a562de6a3678438f6042f3",
+      "successful": true,
+      "ledger": 6328558,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/55b0e400411ee566e0667bbe101c5af59284dbe207a562de6a3678438f6042f3"
+    },
+    {
+      "case": "contract_deployment",
+      "hash": "18f05c2c709b3f7db872edd607fc151d57d4082af7d05eaddd7315561fc472d9",
+      "successful": true,
+      "ledger": 6328559,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/18f05c2c709b3f7db872edd607fc151d57d4082af7d05eaddd7315561fc472d9"
+    },
+    {
+      "case": "path_D_settlement",
+      "hash": "8385cc5a0e999b7ad187f76b999ceb42cb67381d95b9c09ac5696427755ebeec",
+      "successful": true,
+      "ledger": 6328694,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/8385cc5a0e999b7ad187f76b999ceb42cb67381d95b9c09ac5696427755ebeec"
+    },
+    {
+      "case": "path_EF_settlement",
+      "hash": "aae029ea1a998de5040a7996082efde36ff484370b09ee5c8caf91663b818c12",
+      "successful": true,
+      "ledger": 6328703,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/aae029ea1a998de5040a7996082efde36ff484370b09ee5c8caf91663b818c12"
+    },
+    {
+      "case": "incompatible_ABCE_rejected",
+      "hash": "6ac17c3c1af6d89982f4ddad435ca3060187823f3360d3ac5fbfa82acf6f43c7",
+      "successful": false,
+      "ledger": 6328710,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/6ac17c3c1af6d89982f4ddad435ca3060187823f3360d3ac5fbfa82acf6f43c7"
+    },
+    {
+      "case": "changed_condition_consent_rejected",
+      "hash": "c4ea226eae1552ab6db559ccda61c2e2c9ae50c1a395e5ee0592a8a4ae3548f9",
+      "successful": false,
+      "ledger": 6328720,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/c4ea226eae1552ab6db559ccda61c2e2c9ae50c1a395e5ee0592a8a4ae3548f9"
+    },
+    {
+      "case": "retired_v1_consent_rejected",
+      "hash": "ae601730d5c259270852fabbc1b2095c106451128a4d52f1170b90d1b061ef9f",
+      "successful": false,
+      "ledger": 6328721,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/ae601730d5c259270852fabbc1b2095c106451128a4d52f1170b90d1b061ef9f"
+    },
+    {
+      "case": "correct_v2_consent_settlement",
+      "hash": "f249871ecea0fcccbe5f392574b9c72eb3b6089b565bbdebcd74415204ee12c4",
+      "successful": true,
+      "ledger": 6328722,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/f249871ecea0fcccbe5f392574b9c72eb3b6089b565bbdebcd74415204ee12c4"
+    },
+    {
+      "case": "expiry_refund",
+      "hash": "f6f249fd7e49cd6599f45b77c4dba4b13ccaf51838b79a05dfb1b63b301eb269",
+      "successful": true,
+      "ledger": 6328736,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/f6f249fd7e49cd6599f45b77c4dba4b13ccaf51838b79a05dfb1b63b301eb269"
+    }
+  ]
+}

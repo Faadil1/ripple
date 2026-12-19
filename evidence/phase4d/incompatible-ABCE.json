@@ -1,0 +1,43 @@
+{
+  "groupId": "05247a19ffd9c0a089b52f9ca9eeedfdba1478db4d44dc90d71e5a0104239da4",
+  "groupTransactionHash": "ab76402cfc8283e28f922fd355323c0317c572d37493e7ba0138d60754350b21",
+  "registrationHashes": {
+    "A": "5c6eb792500eba2ebcaf0774861b8f850da1d6ee86082425dca0cfba078e79d0",
+    "B": "f2975331e83be4828c5b3930ab7667e717fc7fbf1ccf106a3bbb217220d70ed0",
+    "C": "331f6824ed680c58557a1fda3d41582fbcdd3726891ebaa9a22ca76b4507bbb7",
+    "E": "e4c49084b79a19a65ece3f8c62741fa003bade5a2d4d594781071b95ab950814"
+  },
+  "coalition": [
+    "71be889aaa545aa298ac6eb16e127163b8e8a5ca565060ca8f1894c57f9408da",
+    "8fe65eca5e6cf41a618667b05fa98fcf8c6f348aeaf963e99699740c87a31768",
+    "b20516fb4d75e7fa0bcb5b5968586563e121bd6dfd0786cdd1be66b2de7f37fa",
+    "f083a96e04f14f7bf967589b6a39f9eb8d18df44e9f3dbc811db4471a804afeb"
+  ],
+  "engineVerdict": {
+    "ok": false,
+    "error": 13,
+    "at": "71be889aaa545aa298ac6eb16e127163b8e8a5ca565060ca8f1894c57f9408da"
+  },
+  "contractBalanceBeforeStroops": "10400000",
+  "contractBalanceAfterStroops": "10400000",
+  "attempt": {
+    "simulation": "HostError: Error(Contract, #13)",
+    "submission": "PENDING",
+    "hash": "8f14c884b515c97e33dc3dfb0f5bbcd832c543a98cf07c1f0c23252ce71fef4f",
+    "status": "FAILED",
+    "resultXdr": "AAAAAAAAVYv/////AAAAAQAAAAAAAAAY/////gAAAAA=",
+    "contractError": "Error(Contract, #13)"
+  },
+  "statesAfter": {
+    "A": "Escrowed",
+    "B": "Escrowed",
+    "C": "Escrowed",
+    "E": "Escrowed"
+  },
+  "withdrawals": {
+    "A": "e5865e81eb2527d83de829d3b55560d221c9caff0a319450ea43315d7999c3a9",
+    "B": "630abc6622901285d195dfae483b67a0792dafbc822e452c5ead5ff158b1cd9f",
+    "C": "c8556e4ecfff40625643218c9684a101866c0aa81048590cf91e7d77ad0cf847",
+    "E": "332b4e3603a5a0f8ff37d4ca9f7bbf95ee02c06da86acccd08d936a0d276878f"
+  }
+}

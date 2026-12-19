@@ -1,56 +1,61 @@
 # Ripple
 
-Ripple explores how conditional commitments can become executable together. It discovers compatible coalitions, explains blocked conditions, and compares minimal ways to unlock them. Discovery is an untrusted proposal; the Soroban escrow contract independently checks conditions before releasing funds.
+Ripple finds and settles **deals that only work together**. Each commitment is an escrowed promise by one party to pay a different party, but only if specific other commitments are settled in the same transaction. Dependencies can loop, so often nobody can move first. Ripple's discovery engine searches for the combinations of commitments that make every condition true at once, and a Soroban contract on Stellar re-verifies the chosen combination itself and settles it atomically: every payment happens, or none does.
 
-This repository is a clean-room Phase 4A implementation. The earlier algorithmic archive described in the mandate was not present in this empty repository, so its eight tests and 250-case spike have not been imported or independently reproduced. The current implementation and evidence below are new.
+This branch is the **Phase 4C core mechanism revision**, responding to the accepted [Phase 4B independent review](review/phase4b/Ripple-Phase-4B-independent-review.md), with the **Phase 4D consent integrity patch**: owners' signatures now bind every coalition member's registered condition, not only the payment IDs ([threat model](docs/consent-integrity.md), [evidence](evidence/phase4d/README.md)). Testnet only; every participant is synthetic; no real funds.
 
-## Current status
+## What it enables beyond conditional crowdfunding
 
-The deterministic discovery engine, synthetic judging interface, escrow contract, and isolated loopback testnet service are implemented. Both Estuary alternatives have settled on Stellar Testnet with balance and event evidence. Expiry/refund has also been demonstrated. Resource measurements cover coalitions of three and four; the service treats four as its supported maximum. This implementation is not self-certified as accepted; see the remaining limits in [the evidence register](evidence/README.md).
+A crowdfunding pledge waits for one total to reach one beneficiary. In Ripple each commitment names the **specific** commitments it depends on (by a content address bound to their exact terms), each can pay a **different beneficiary**, conditions combine with AND/OR, and dependencies may be **cyclic**. The engine discovers which *new* offers would close a loop, presents the alternative ways to do it, and the contract settles the whole loop in one Stellar transaction only if every owner signed that exact coalition under those exact conditions. Neither crowdfunding nor claimable balances can express "I pay the carpenter if the carpenter pays the barge if the barge's return trip is paid by the cannery, or by the market and the oyster farm together".
 
-## Run the local judging experience
+## Hidden Cooperation / 001
 
-Requirements recorded on the implementation machine: Node `v24.24.0`, npm `11.21.3`. Exact JavaScript dependency versions are pinned in `package.json` and `package-lock.json`.
+| | Owner → Beneficiary | Units | Requires |
+|---|---|---:|---|
+| A | Residents' dock fund → Dock carpenter | 40 | B |
+| B | Dock carpenter → Timber barge operator | 35 | C |
+| C | Timber barge operator → Lumber mill | 25 | D OR (E AND F) |
+| D | Fish cannery → Timber barge operator | 10 | A |
+| E | Fish market → Timber barge operator | 4 | A |
+| F | Oyster farm → Timber barge operator | 5 | A |
 
-For local discovery only, run `npm ci`, `npm run check`, then `npm run dev`. This mode is clearly labeled as a local simulation and does not submit transactions.
+A, B, C are escrowed and blocked. D, E, F are hypothetical offers. Discovery computes two inclusion-minimal paths: **add D** (1 commitment, 10 additional units, 100 existing units unlocked, 110 executable) or **add E and F** (2 commitments, 9 additional units, 100 unlocked, 109 executable). E or F alone does not work. One unit = 100,000 stroops = 0.01 XLM. "Unlocked" is gross commitment value, not profit. Full rationale: [docs/mechanism.md](docs/mechanism.md#5-canonical-scenario-hidden-cooperation--001).
 
-For the autonomous testnet judging experience, install the pinned Rust toolchain and Stellar CLI, then run:
+## Run it
+
+Node 24 (tested on 24.24.0), npm, and for the contract Rust 1.100.1 (pinned in `rust-toolchain.toml`, which installs `wasm32v1-none`) and Stellar CLI 30.1.0.
 
 ```sh
 npm ci
-npm run testnet:setup
-npm run judge
+npm run check            # 41 TypeScript tests + type check + production build
+npm run contract:test    # 42 contract tests incl. engine/contract equivalence and consent integrity
+npm run judge            # http://127.0.0.1:4173 — local simulation until testnet is set up
 ```
 
-`testnet:setup` funds isolated synthetic testnet identities with Friendbot, builds and deploys the contract once, and stores signing keys only in ignored `.local-state/testnet.json` with restrictive permissions. `judge` serves the built experience on `http://127.0.0.1:4173`. Select Estuary Dock, compare Path A (one additional 10-unit commitment) with Path B (two additional commitments totaling 9 units), choose a path, then use the explicit testnet settlement action. The browser receives public evidence only. Reset creates a fresh synthetic proposal; repeated execution uses new unique IDs. The separate scenarios remain labeled simulations and are not currently wired to settlement.
-
-## Mechanism
-
-The TypeScript engine supports positive monotone contribution thresholds, required role sets, and their conjunction. A role is a participant capability label. Every commitment in a coalition is conditional on the same aggregate coalition amount and/or the presence of its listed required roles. A coalition must share a cooperation group and asset, contain unique unexpired commitments, and have available or escrowed status.
-
-`discoverFeasibleCoalitions` exhaustively evaluates up to 16 commitments. `findUnlockPaths` considers up to 16 compatible additions and returns inclusion-minimal additional subsets, sorted by added amount, additional participant count, subset size, and ID. Its result is complete only within the supplied finite scenario and these bounds. It does not prove a globally optimal coalition across an unbounded participant population.
-
-The Estuary Dock synthetic scenario has two target commitments worth 100 units. Both require at least 109 total units and a steward role. Path A adds one 10-unit steward commitment. Path B adds two steward commitments totaling 9 units. Both are minimal in this finite scenario and unlock the same 100 units of target commitments; Path B costs one fewer unit while asking for one additional participant. On testnet, one displayed unit is 100,000 stroops (0.01 XLM).
-
-## Architecture and trust boundaries
-
-- Browser: presents the synthetic scenarios and deterministic discovery output. It has no signing keys. It calls a loopback-only service to request testnet execution and receives public transaction evidence.
-- Discovery engine: local TypeScript and untrusted. A solver result never authorizes a transfer.
-- Soroban contract: Rust contract registers owner-authorized commitments, escrows the selected Stellar Asset Contract token, checks submitted coalition IDs, conditions, role union, expiry and state, transfers every amount to its fixed beneficiary, and emits events. Refunds are possible after expiry.
-- Testnet identities: provisioned by the local service, outside the browser and git. Secret keys are confined to ignored `.local-state/testnet.json`.
-
-All amounts are positive integer base units represented as signed 128-bit integers on chain. There is no floating-point arithmetic, multiplication, or division in settlement. Coalition size is hard-bounded on chain to 12; the testnet demo currently supports four based on measured 3- and 4-member transactions. Discovery searches are bounded to 16 commitments/additions. Each contract commitment is stored as a persistent Soroban entry and the contract extends its TTL when written; archival/restore procedures and long-term storage economics remain to be qualified. Conditions are evaluated against the submitted coalition only. The contract checks feasibility; it does not prove that a coalition is minimal or globally optimal.
-
-Authorization: `register` requires the commitment owner's authorization and makes an SAC transfer into the contract. `settle` is permissionless after all stored conditions pass; beneficiaries and amounts are immutable once registered. `refund` is permissionless after expiry and always returns funds to the stored owner. The contract has no admin, upgrade, or arbitrary transfer method. Stellar ledger data is public; Ripple makes no privacy claim.
-
-## Contract development
-
-The Rust contract depends on Soroban SDK `30.0.0`; the JS SDK is pinned separately. A compatible Rust toolchain and Stellar CLI are required. Once installed:
+To execute on Stellar Testnet with your own fresh synthetic identities and a new contract:
 
 ```sh
-cd contract
-cargo test --locked
-stellar contract build
+npm run testnet:setup    # Friendbot-funded identities, stellar contract build, deploy
+npm run judge            # header switches to "STELLAR TESTNET · SERVICE CONNECTED"
+npm run testnet:qualify  # optional: both paths, a rejected coalition, refunds → evidence/phase4c/
 ```
 
-The testnet contract ID, settlement hashes, balances, events, resource measurements, commands, and known evidence gaps are in [the evidence register](evidence/README.md) and [settlement record](evidence/testnet-settlements.md). Never use mainnet. Do not put private keys, account seeds, `.env` files, or funded wallet material in git. See [architecture](docs/architecture.md) for semantics and invariants.
+In the page: read why A, B, C are blocked; withdraw or restore commitments, change C's condition or amend D/E/F and watch discovery recompute; select a path; **Prepare** (the service re-runs discovery with the real testnet identities and shows the exact IDs); **Execute** (registers, reads every condition back, checks the digest against the contract's own, collects every owner's signature on it, settles); inspect the transaction, transfers, balances, states and events.
+
+Clean-checkout Wasm build and its SHA-256: [evidence/phase4c/README.md](evidence/phase4c/README.md#2-reproducible-build); current deployment (Phase 4D): `CDOT6YLJC6QG6TJRYYO3KAWOSV44W2QZNNTMWT6VJZK2KJWODSCNAGM7`, Wasm `a37b827b…a579`.
+
+## Documents
+
+- [Mechanism specification](docs/mechanism.md): objects, condition language, settlement, discovery bounds, objective.
+- [Security remediation matrix](docs/security-remediation.md): every Phase 4B finding and the test that enforces its fix.
+- [Consent integrity threat model](docs/consent-integrity.md) and [response to the Phase 4C review](review/phase4c-response.md).
+- [Remote execution readiness](docs/remote-execution.md): controls in the loopback service and the public-deployment design.
+- [Phase 4D evidence](evidence/phase4d/README.md): new contract, both paths, forged-consent rejections, walkthrough.
+- [Phase 4C evidence](evidence/phase4c/README.md): test counts, oracle and equivalence results, testnet deployment and transactions, browser walkthrough.
+- Phase 4A history: [architecture](docs/architecture.md), [settlements](evidence/testnet-settlements.md) (stroops corrected), [refunds](evidence/testnet-refunds.md). The Phase 4A contract `CAAHSPF5Z4UP3ECD5EPLH5PRH4JCHK5ZABKPVGE6YLYAQHHYMONDQV3I` is left untouched.
+
+## Trust boundaries
+
+- Discovery (TypeScript, browser or service) is an untrusted proposer.
+- The contract checks everything itself: canonical coalition, statuses, ledger-time expiry, group and asset, every condition, and every owner's authorisation of the digest of the exact coalition and its registered conditions. There is no admin, upgrade or redirect function.
+- Testnet signing keys live only in the loopback service's ignored state file. Never use mainnet; never commit keys.

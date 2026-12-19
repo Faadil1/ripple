@@ -1,0 +1,62 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "at": "2026-12-18T11:55:43.439Z",
+  "1_initial": {
+    "badge": "LOCAL SIMULATION",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Local simulation only"
+  },
+  "2_remove_D": {
+    "badge": "LOCAL SIMULATION",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Local simulation only"
+  },
+  "3_condition_D_AND_E_AND_F": {
+    "badge": "LOCAL SIMULATION",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D AND E AND F: not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D + E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Local simulation only"
+  },
+  "4_amend_D_to_11": {
+    "badge": "LOCAL SIMULATION",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD E + F"
+    ],
+    "selected": null,
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Local simulation only"
+  },
+  "5_select_EF": {
+    "badge": "LOCAL SIMULATION",
+    "blocked": "A requires B: satisfied within the existing commitmentsB requires C: satisfied within the existing commitmentsC requires D OR (E AND F): not satisfied by the existing commitments (missing D, E, F)A coalition settles all together or not at all, so one unmet condition blocks every existing commitment.",
+    "paths": [
+      "PATH 1 · ADD D",
+      "PATH 2 · ADD E + F"
+    ],
+    "selected": "PATH 2 · ADD E + F",
+    "prepareDisabled": true,
+    "executeDisabled": true,
+    "status": "Local simulation only"
+  },
+  "mobileOverflow": false
+}
